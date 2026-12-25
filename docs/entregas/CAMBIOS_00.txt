@@ -1,0 +1,13 @@
+ENTREGA 00 | Inicialización
+Fecha: 2026-12-25
+
+Qué se hizo:
+- Nueva línea de desarrollo separada de la V16.
+- Registradas las decisiones del PDF V1.2, el inventario de código de referencia y la hoja de ruta.
+- .gitignore y .gitattributes protegen datos locales y normalizan saltos de línea para futuras migraciones SQL.
+- Flujo de ramas/commits/PR registrado.
+
+No se importó código V16, datos de clientes ni archivos originales al repo.
+Este commit de main es solo documentación y gobierno del proyecto. No se etiqueta como release.
+
+Commit sugerido: chore: inicializar repositorio de cuentas corrientes

@@ -1,0 +1,39 @@
+# Dependencias y compilaciones
+node_modules/
+dist/
+dist-electron/
+electron-out/
+release/
+coverage/
+.cache/
+.vite/
+*.tsbuildinfo
+*.log
+
+# Configuración privada (versionar exclusivamente plantillas)
+.env
+.env.*
+!.env.example
+!.env.*.example
+*.pem
+*.key
+*.p12
+*.pfx
+
+# Datos locales y respaldos. Las fixtures anonimizadas se revisan antes de incluir.
+*.sqlite
+*.sqlite3
+*.sqlite-wal
+*.sqlite-shm
+*.db
+*.db-wal
+*.db-shm
+/backups/
+/storage/
+/uploads/
+
+# IDE / SO
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
