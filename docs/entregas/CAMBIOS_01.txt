@@ -1,0 +1,53 @@
+ENTREGA 01 | Base técnica del monorepo
+Fecha: 2026-12-25
+Rama: feature/base-tecnica
+Commit sugerido: feat: preparar monorepo y base HTTP verificable
+
+1. OBJETIVO
+Pasar del repositorio documental a una primera aplicación mínima instalable y comprobable sin copiar todas las responsabilidades de V16. Referencia: especificación V1.2 pp. 39, 41–48, 74 y 79.
+
+2. CAMBIOS
+- package.json raíz: npm workspaces apps/* y packages/*; versión interna 0.1.0; comandos centralizados.
+- package-lock.json: único árbol de dependencias reproducible con npm ci. Incluye variantes opcionales Windows x64 para herramientas nativas.
+- apps/api/package.json: primer workspace privado; dependencias Express, Helmet, Zod y Supertest.
+- tsconfig.base.json y tsconfig de API: NodeNext, strict, chequeo adicional de índices y propiedades opcionales. Build separado de tests.
+- apps/api/src/app.ts: composition root HTTP inyectable. No abre socket ni DB.
+- apps/api/src/server.ts: punto de entrada, lectura de configuración, inicio, cierre por señal y manejo de errores de escucha.
+- apps/api/src/core/config.ts: configuración explícita y validada; loopback y puerto 3000 por defecto. No imprime valores inválidos.
+- apps/api/src/core/http.ts: requestId propio, no-store, 404/500 con códigos estables, logging sanitizado. Helmet en app.
+- GET /health: solo liveness; deliberadamente no representa disponibilidad de PostgreSQL.
+- apps/api/tests: pruebas ejecutables de configuración y HTTP.
+- vitest.config.ts: runner único desde raíz; Vite declarado directamente en raíz.
+- eslint.config.mjs, .prettierrc.json y .prettierignore: calidad y formato.
+- .env.example: plantilla inocua; .env ignorado por Git.
+- .github/workflows/ci.yml: verificación de Node 22/24; auditoría en Node 24.
+- README y ADR 0002: explica cómo ejecutar y por qué.
+
+3. PATRONES
+Factory/composición explícita inicial: createApp(dependencies) separa creación de la app del servidor y permite inyectar logger de prueba. No hay repositorios/Unit of Work todavía; se implementarán con PG. El límite API/core es infraestructura de presentación; el dominio no deberá importar Express ni pg. Los packages se crean cuando haya casos reales.
+
+4. DECISIONES RESPECTO DE V16
+Se reimplementaron/adaptaron las ideas de composition root, health y requestId de apps/api/src/app.ts y core/http.ts. No se importó el middleware de identidad multiempresa ni rutas comerciales. Node 24 recomendado, Node 22.13+ objetivo compatible; TypeScript 5.9; Express 5. Zod 4, ESLint 10, Vitest 5 y Vite 8 se seleccionaron tras revisar compatibilidad y auditoría; evitar portación literal de esquemas Zod 3. No se incorporaron bibliotecas gráficas ni Docker aún. El dev usa node --watch --import tsx para recarga con resolución TypeScript.
+
+5. VALIDACIÓN
+Desde raíz:
+  npm ci
+  npm run verify
+  npm audit --audit-level=high
+
+Resultado de verificación en Linux: instalación limpia con el lockfile, Prettier, ESLint, tsc, 19/19 tests y compilación correctos. Verificación con Node 24.24.0 y 22.24.0. La auditoría de todas las dependencias arrojó cero vulnerabilidades reportadas en esta revisión (no es garantía de seguridad futura).
+Pruebas: configuración (13), HTTP (6). Casos: defaults, puerto/host/entorno inválidos, no filtrado de valores, health/headers, requestId independiente, 404 y 500 sanitizado.
+Smoke: levantar dev y API compilada, obtener status 200 con {"status":"ok"}. CI remoto y ejecución nativa Windows todavía pendientes; validar en PC del propietario.
+
+6. CÓMO PROBAR EN WINDOWS
+  if (-not (Test-Path .env)) { Copy-Item .env.example .env }
+  npm run dev:api
+Otra terminal:
+  Invoke-RestMethod http://127.0.0.1:3000/health
+Esperado: status = ok. Ctrl+C para detener.
+  npm run build
+  npm run start:api
+Repetir GET /health. Detener servidor previo para evitar que compita por el mismo puerto.
+
+7. LIMITACIONES / PRÓXIMA ENTREGA
+No hay web, DB, migraciones, usuarios, permisos, lógica financiera, autenticación o endpoints de clientes. No desplegar esta etapa en internet. Health no es readiness, y /api/v1 todavía no tiene endpoints. Falta configurar la protección de ramas remota y comprobar CI real. La base no certifica producción ni reemplaza los gates del PDF. Siguiente: PostgreSQL 17, infraestructura de prueba/migración y transacciones, previa aprobación.
