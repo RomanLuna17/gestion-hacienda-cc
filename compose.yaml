@@ -1,0 +1,56 @@
+name: gestion-hacienda-cc
+
+services:
+  postgres:
+    image: postgres:17
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: hacienda_bootstrap
+      POSTGRES_PASSWORD: ${PG_DEV_BOOTSTRAP_PASSWORD:?Completar .env}
+      POSTGRES_DB: hacienda_dev
+      HACIENDA_MIGRATOR_PASSWORD: ${PG_DEV_MIGRATOR_PASSWORD:?Completar .env}
+      HACIENDA_RUNTIME_PASSWORD: ${PG_DEV_RUNTIME_PASSWORD:?Completar .env}
+      TZ: UTC
+    ports:
+      - "127.0.0.1:55432:5432"
+    volumes:
+      - pg_dev_data:/var/lib/postgresql/data
+      - ./infrastructure/postgres/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "pg_isready -h 127.0.0.1 -U hacienda_bootstrap -d hacienda_dev",
+        ]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  postgres-test:
+    image: postgres:17
+    profiles: ["test"]
+    environment:
+      POSTGRES_USER: hacienda_bootstrap
+      POSTGRES_PASSWORD: ${PG_TEST_BOOTSTRAP_PASSWORD:?Completar .env}
+      POSTGRES_DB: hacienda_test
+      HACIENDA_MIGRATOR_PASSWORD: ${PG_TEST_MIGRATOR_PASSWORD:?Completar .env}
+      HACIENDA_RUNTIME_PASSWORD: ${PG_TEST_RUNTIME_PASSWORD:?Completar .env}
+      TZ: UTC
+    ports:
+      - "127.0.0.1:55433:5432"
+    volumes:
+      - ./infrastructure/postgres/init:/docker-entrypoint-initdb.d:ro
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "pg_isready -h 127.0.0.1 -U hacienda_bootstrap -d hacienda_test",
+        ]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+volumes:
+  pg_dev_data:

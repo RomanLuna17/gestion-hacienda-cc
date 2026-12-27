@@ -9,10 +9,10 @@ import {
 
 export interface AppDependencies {
   readonly logError: LogError;
+  readonly checkReadiness: () => Promise<boolean>;
 }
 
-// Composition root inicial: construye la app sin abrir sockets, acceder a una
-// DB ni crear Singletons globales; Supertest puede probarla directamente.
+// Construye la app sin abrir sockets, acceder a DB ni crear singletons.
 export function createApp(dependencies: AppDependencies) {
   const app = express();
   app.disable("x-powered-by");
@@ -22,6 +22,18 @@ export function createApp(dependencies: AppDependencies) {
   // Liveness del proceso HTTP, NO readiness de persistencia.
   app.get("/health", (_req, res) => {
     res.status(200).json({ status: "ok" });
+  });
+
+  app.get("/ready", async (_req, res) => {
+    let ready = false;
+    try {
+      ready = await dependencies.checkReadiness();
+    } catch {
+      // Fallar cerrado sin filtrar mensajes internos.
+    }
+    res
+      .status(ready ? 200 : 503)
+      .json({ status: ready ? "ready" : "unavailable" });
   });
 
   // /api/v1 se incorporará cuando existan casos de uso reales.

@@ -9,7 +9,10 @@ const uuid =
 
 describe("base HTTP", () => {
   it("GET /health indica que el proceso responde, sin declarar DB lista", async () => {
-    const app = createApp({ logError: vi.fn() });
+    const app = createApp({
+      logError: vi.fn(),
+      checkReadiness: async () => true,
+    });
     const res = await request(app).get("/health").expect(200);
     expect(res.body).toEqual({ status: "ok" });
     expect(res.headers["x-request-id"]).toMatch(uuid);
@@ -19,7 +22,10 @@ describe("base HTTP", () => {
   });
 
   it("genera un identificador propio por petición", async () => {
-    const app = createApp({ logError: vi.fn() });
+    const app = createApp({
+      logError: vi.fn(),
+      checkReadiness: async () => true,
+    });
     const first = await request(app)
       .get("/health")
       .set("X-Request-ID", "cliente");
@@ -31,16 +37,49 @@ describe("base HTTP", () => {
     );
   });
 
-  it.each(["/api/v1/clientes", "/ready", "/inexistente"])(
+  it.each(["/api/v1/clientes", "/inexistente"])(
     "devuelve un 404 estable para %s",
     async (path) => {
-      const app = createApp({ logError: vi.fn() });
+      const app = createApp({
+        logError: vi.fn(),
+        checkReadiness: async () => true,
+      });
       const res = await request(app).get(path).expect(404);
       expect(res.body).toEqual({
         error: { code: "NOT_FOUND", requestId: res.headers["x-request-id"] },
       });
     },
   );
+
+  it("GET /ready verifica el adaptador y responde 200 cuando está disponible", async () => {
+    const checkReadiness = vi.fn(async () => true);
+    const app = createApp({ logError: vi.fn(), checkReadiness });
+    const response = await request(app).get("/ready").expect(200);
+    expect(response.body).toEqual({ status: "ready" });
+    expect(checkReadiness).toHaveBeenCalledOnce();
+  });
+
+  it("GET /ready responde 503 sin afectar liveness cuando DB no está lista", async () => {
+    const app = createApp({
+      logError: vi.fn(),
+      checkReadiness: async () => false,
+    });
+    const response = await request(app).get("/ready").expect(503);
+    expect(response.body).toEqual({ status: "unavailable" });
+    await request(app).get("/health").expect(200);
+  });
+
+  it("GET /ready no expone fallos del adaptador", async () => {
+    const app = createApp({
+      logError: vi.fn(),
+      checkReadiness: async () => {
+        throw new Error("PRIVATE_DB_CREDENTIAL");
+      },
+    });
+    const response = await request(app).get("/ready").expect(503);
+    expect(response.body).toEqual({ status: "unavailable" });
+    expect(response.text).not.toContain("PRIVATE_DB_CREDENTIAL");
+  });
 
   it("no filtra información privada ante un error inesperado", async () => {
     const logError = vi.fn();

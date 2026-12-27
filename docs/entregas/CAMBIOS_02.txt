@@ -1,0 +1,59 @@
+ENTREGA 02 | Persistencia PostgreSQL 17
+Fecha: 2026-12-25
+Rama: feature/persistencia-postgres
+Commit sugerido: feat: incorporar PostgreSQL, migraciones y transacciones verificadas
+Referencia: PDF V1.2 pp. 39, 41–44, 49, 59, 62, 74, 135, 137–141.
+
+1. OBJETIVO
+Base técnica para persistencia con el nuevo esquema, sin transferir V16 ni definir tablas comerciales antes de su módulo.
+
+2. CAMBIOS Y ARCHIVOS
+- compose.yaml: dos PostgreSQL 17. Dev con volumen pg_dev_data, hacienda_dev, 127.0.0.1:55432. Tests hacienda_test en 127.0.0.1:55433, perfil test, tmpfs. No comparten DB ni volumen.
+- infrastructure/postgres/init/01-roles.sql: entrypoint oficial durante primera inicialización. Roles hacienda_bootstrap (administrador solo init), hacienda_migrator (DDL), hacienda_runtime (mínimo), hacienda_backup/diagnostic (NOLOGIN a futuro), search_path explícito pg_catalog, UTC y revocación PUBLIC.
+- .env.example: variables separadas, valores ficticios públicos SOLO locales/CI; el .env anterior se debe actualizar y respaldar.
+- packages/persistence-pg: primer paquete no vacío, privado npm workspace, exports, build con declaración y tests.
+- config.ts: valida URLs y rol sin exponer secretos, rechaza parámetros de override; readIntegrationUrls no permite usar dev como test.
+- pool.ts: configuración de tiempo y conexiones, eventos de error, parsers escalares y arrays NUMERIC/DATE/INT8 exactos. No cambia parser global.
+- identity.ts: verifica PG17 y roles sin flags privilegiados.
+- transaction.ts: una conexión, aislamiento cerrado, work, COMMIT/ROLLBACK, error de commit incierto y liberación/descartar. No reintento automático.
+- migrations.ts y migrate-cli.ts: orden, bytes canónicos, SHA-256, lock, historial, aplicación atómica de pendientes, comprobación de rol. Error estable y log sin SQL/URL. Guardia conservadora de control transaccional.
+- migrations/postgres/000_foundation.sql: schemas core/docs/fin; ops y metadata gestionados por runner. No hay tablas de negocio. No se trasladan migraciones anteriores.
+- readiness.ts: comprueba versión/rol e historial exacto.
+- app/server: /health y /ready; pool runtime y cierre por señal. Sin migración al arrancar.
+- package.json, package-lock.json únicos: dependencia pg y scripts centrales, build en orden; no otro lockfile.
+- vitest.integration.config.ts: pruebas contra PG aislado obligatorias si se invoca esa suite; no skip si DB falta. vitest.config.ts excluye integración de la suite rápida.
+- CI: Compose postgres-test, pruebas reales y parada, Node 22 y 24.
+- ADR 0003, README y este txt.
+
+3. PATRONES
+Pool de recursos, Factory/DI y Adapter de persistencia, separación de composición y servidor. Helper transaccional reutilizable; PgExecutor no sale de adaptador hacia dominio. La verdadera UoW de aplicación y repositorios por módulo se implementarán cuando existan casos de uso. No se creó puerto artificial ni un GenericRepository.
+
+4. VALIDACIÓN
+Suite rápida: 48 tests (5 archivos); suite PG real: 14 tests (1 archivo). Total 62 por versión de Node. Verificado con Node 24.24.0 y 22.24.0; formato/lint/TypeScript/build correctos.
+Se usó PostgreSQL 17.12 real en Linux, clúster temporal, no una DB simulada; se ejecutó el SQL de roles del proyecto con variables resueltas mediante pg. Este host no dispone de Docker/psql: Compose y entrypoint tal como se ejecutarán en el contenedor requieren comprobación nativa Windows/CI. No se usó el paquete binario temporal de PG como dependencia del proyecto ni se entrega el clúster.
+Pruebas PG: migración inicial e incremental, repetición, lock concurrente, alteración de historia/checksum, rollback de DDL, privilegios, NUMERIC/DATE/INT8 y arrays exactos, atomicidad, COMMIT=ROLLBACK, constraint diferida, COMMIT real con respuesta perdida simulada, competencia por 100 (solo una aplicación de 80; queda 20), deadlock inducido y rollback del competidor.
+npm audit (árbol completo): 0 vulnerabilidades registradas en la consulta del día; no garantía futura.
+Se conserva prueba HTTP de liveness y readiness no disponible/lista, sin filtración. Smoke con API dev y compilada conectada a PG17: health 200, ready 503 antes de migrar y 200 después; CLI primera y segunda ejecución correctas.
+No se ejecutaron casos de aceptación del producto con datos reales.
+
+5. EJECUCIÓN
+Tras merge de feature/base-tecnica a develop, crear feature/persistencia-postgres. Copiar el overlay. Actualizar .env sin perder configuración personalizada.
+  npm ci
+  docker compose up -d --wait postgres
+  npm run db:migrate
+  npm run db:migrate
+  docker compose --profile test up -d --wait postgres-test
+  npm run verify:db
+  npm run dev:api
+  # segunda terminal: Invoke-RestMethod http://127.0.0.1:3000/ready
+  # Ctrl+C; docker compose --profile test stop postgres-test
+
+Esperado: 000_foundation.sql aplicada una vez; segunda ejecución applied=[] y alreadyApplied=1; readiness ready; 48+14 pruebas. Si el test o CI falla, no integrar. La verificación rápida no requiere DB (npm run verify).
+
+6. LIMITACIONES IMPORTANTES
+- Base de desarrollo, no desplegar. Los roles productivos, TLS y secretos separados se validarán en instalación operativa. Compose utiliza un solo .env local, no es el diseño de secretos de producción.
+- La política de SQL simple rechaza tokens transaccionales incluso en texto y funciones; SQL procedimental requiere diseño revisado. Migraciones aplicadas nunca se editan. /ready comprueba historial exacto, no drift físico de todo el esquema.
+- Sin dinero de negocio, Money/Decimal, usuarios, permisos, repositorios de dominio, idempotencia persistente ni orden de locks financiero final. Fixtures se crean únicamente durante pruebas y se eliminan. La prueba de competencia no certifica el módulo financiero.
+- No hay migración automática desde V16. No borrar volúmenes para resolver errores ni usar DB de prueba para almacenar datos.
+
+Siguiente entrega: Core e identidad/empresa. Crear migración 001_core.sql cuando haya reglas concretas y pruebas. Se subdividirá para mantener commits revisables.

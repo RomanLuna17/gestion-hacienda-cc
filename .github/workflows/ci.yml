@@ -26,6 +26,15 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run verify
+      - name: Start isolated PostgreSQL 17
+        run: |
+          cp .env.example .env
+          docker compose --profile test up -d --wait postgres-test
+      - run: npm run test:integration
+      - name: Stop isolated PostgreSQL
+        if: always()
+        run: |
+          if [ -f .env ]; then docker compose --profile test down; fi
       - name: Audit dependencies
         if: matrix.node == 24
         run: npm audit --audit-level=high
