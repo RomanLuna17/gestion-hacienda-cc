@@ -1,0 +1,69 @@
+GESTIÓN HACIENDA — CUENTAS CORRIENTES
+ENTREGA 03C1 — Administración de usuarios e invitación local
+Base: entrega 03B integrada en develop.
+Rama: feature/administracion-usuarios
+Commit: feat(users): administrar usuarios permisos e invitaciones locales
+
+1. Qué se hizo
+- Domain: política de roles y permisos asignables, protección del titular y
+  de autoadministración, reactivación sin espera de 48 h.
+- Application: UserAdminService con puerto atómico UserAdminRepository.
+- Persistence: 003_user_admin.sql; core.invitations 24h, hash, uso único,
+  RLS de titular, grants limitados, revisión optimista y auditoría.
+- Rutas /users y /auth/activate, validación y comprobación de sesión/admin
+  dentro de la transacción. Locks por usuario compartidos con 03B en orden.
+- Listado paginado, invite/edit/disable/enable/resend/revoke-sessions,
+  activación local, sin cupos ni rol LECTOR.
+- Revocar sesiones y asegurar auditoría al cambiar permisos/rol/estado.
+- CLI users:smoke, exclusivamente titular ficticio y API loopback.
+- Pruebas y documentación; preserva migraciones 000, 001 y 002.
+
+2. Por qué
+Mantener responsabilidad de negocio y puertos separados de SQL/Express.
+Evitar carrera entre admin revocado y escritura, dos ediciones obsoletas,
+activación repetida, sesiones que sobreviven a cambio de acceso.
+El titular no se modifica mediante administración genérica; RLS impide
+UPDATE del titular incluso desde SQL del runtime. Futuro cambio de clave
+y transferencia explícita requieren puerto y operación SQL acotados.
+El token de invitación se entrega manualmente SOLO en desarrollo; no afirmar
+email verificado. Se separa correo confiable/recuperación en próxima entrega.
+
+3. Instalación
+Integrar PR 03B, actualizar develop, crear feature/administracion-usuarios,
+copiar contenido de 03c1-administracion-usuarios/ en raíz. Conservar .env
+y JWT_SECRET de 03B. NO repetir bootstrap ni borrar volúmenes.
+  npm ci
+  docker compose up -d --wait postgres
+  npm run db:migrate
+  npm run db:migrate
+Primera desde 03B aplica solo 003_user_admin.sql, segunda alreadyApplied=4.
+  docker compose --profile test up -d --wait postgres-test
+  npm run verify:db
+  npm audit --audit-level=high
+Terminal 1: npm run dev:api
+Terminal 2: npm run users:smoke (PRUEBA, titular ficticio, contraseña privada).
+Esperado USERS_SMOKE_OK. Empleado ficticio queda deshabilitado al terminar,
+con auditoría. Esperar 60 s entre repeticiones. Si falla, revisar último paso;
+no borrar registros ni repetir ciegamente. No compartir contraseñas/tokens.
+
+4. Git
+  git switch develop
+  git pull --ff-only origin develop
+  git switch -c feature/administracion-usuarios
+Tras copiar, migrar y pasar pruebas:
+  git status
+  git add .
+  git diff --cached --stat
+  git diff --cached --name-only
+  git diff --cached --check
+  git commit -m "feat(users): administrar usuarios permisos e invitaciones locales"
+  git push -u origin feature/administracion-usuarios
+  gh pr create --base develop --head feature/administracion-usuarios --title "feat(users): administracion e invitaciones locales" --body "Entrega 03C1. Usuarios, roles, permisos, activacion, revocacion y auditoria."
+  gh pr checks feature/administracion-usuarios --watch
+NO fusionar hasta revisar resultados. No versionar .env ni secretos.
+
+5. Pendientes
+03C2+: cambio de contraseña, recuperación, invitaciones remotas por correo,
+transferencia explícita de titular, canal confiable de entrega y verificación
+de email. Sin UI, TLS/CSRF, MFA, rate limit distribuido ni retención/purga.
+No producción. Ver ADR 0006 y contrato API.

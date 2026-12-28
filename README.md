@@ -2,7 +2,7 @@
 
 Nuevo producto para una única consignataria, según especificación definitiva V1.2 (25/12/2026). Edición conectada prioritaria.
 
-**Estado: autenticación y sesiones (entrega 03B). No apta para producción.**
+**Estado: administración de usuarios e invitaciones locales (entrega 03C1). No apta para producción.**
 
 ## Requisitos
 
@@ -41,7 +41,7 @@ Invoke-RestMethod http://127.0.0.1:3000/health
 Invoke-RestMethod http://127.0.0.1:3000/ready
 ```
 
-Esperado: health 200 status=ok; ready 200 status=ready. Si la base no responde o su historial difiere, ready devuelve 503 status=unavailable; también se rechazan las rutas auth con 503. La migración desde 03A aplica 002_auth_sessions.sql y la segunda muestra applied=[] y alreadyApplied=3. No se ejecutan migraciones automáticamente al arrancar la API.
+Esperado: health 200 status=ok; ready 200 status=ready. Si la base no responde o su historial difiere, ready devuelve 503 status=unavailable; también se rechazan las rutas auth con 503. La migración desde 03B aplica 003_user_admin.sql y la segunda muestra applied=[] y alreadyApplied=4. No se ejecutan migraciones automáticamente al arrancar la API.
 
 ## Inicializar empresa y titular (una sola vez)
 
@@ -53,7 +53,7 @@ npm run db:bootstrap
 
 El operador ingresa razón social, CUIT, nombre y email del titular y contraseña en una terminal interactiva. Usar datos ficticios en desarrollo. La contraseña se enmascara, se confirma y solo se guarda su hash Argon2id. No usar argumentos, variables de entorno ni archivos para pasarla. Se crean empresa, titular activo y auditoría en una transacción. Una segunda ejecución devuelve ALREADY_INITIALIZED y no vuelve a pedir datos. Si la instalación está inconsistente, detenerse e investigar; no borrar datos ni reintentar a ciegas. La CLI utiliza el rol migrator, reservado al operador de instalación y no a la API.
 
-La readiness HTTP valida el esquema; no significa que exista un titular. Si ya inicializaste en 03A, no repetir bootstrap.
+La readiness HTTP valida el esquema; no significa que exista un titular. Si ya inicializaste en 03A, no repetir bootstrap. Si venís de 03B, conservar .env y JWT_SECRET.
 
 ## Probar autenticación
 
@@ -66,6 +66,18 @@ npm run auth:smoke
 Ingresar PRUEBA cuando se solicite confirmación, el email y la contraseña de prueba. Usa los endpoints HTTP de loopback, no imprime tokens y confirma la sustitución si ya existía otra sesión. Verifica 7 pasos: login, me, aviso de sesión activa, reemplazo, refresh, reuso y logout. Deja registros de auditoría de desarrollo. Esperar 60 segundos entre repeticiones para no activar el límite.
 
 Contrato: [API de autenticación 03B](docs/api/AUTH_03B.md). No es todavía un contrato de navegador: no se admiten Origin, cookies ni CORS. En la etapa web se construirá el adaptador de cookies/CSRF y TLS. No guardar tokens en localStorage ni archivos.
+
+## Probar administración de usuarios
+
+Con API local levantada y titular FICTICIO ya creado, abrir otra terminal:
+
+```powershell
+npm run users:smoke
+```
+
+Ingresar PRUEBA, correo y contraseña del titular de desarrollo. Este recorrido crea un empleado ficticio con email aleatorio, reenvía invitación, activa, prueba permiso y revocación, baja/reactivación inmediata y deja el empleado deshabilitado y titular desconectado. No imprime contraseñas ni tokens. Quedan la cuenta de prueba y su auditoría; si falla, revisar último paso correcto, no borrar datos ni reintentar a ciegas. Esperar 60 s entre repeticiones. No ejecutar sobre datos de una consignataria real.
+
+Contrato: [Administración 03C1](docs/api/USERS_03C1.md). Invitación exclusivamente local manual con token de un uso, no verifica una casilla de correo. Sin cupos ni espera 48 h. Revisiones optimistas obligatorias; cambios revocan sesión; protección del titular también mediante RLS. Falta correo, recuperación y cambios de clave en la siguiente etapa.
 
 ## Pruebas reales
 
@@ -102,16 +114,17 @@ apps/api/
   src/
     core/              # Configuración HTTP, requestId, errores
     auth/              # Rutas, middleware, rate limit
+    users/             # Administración de usuarios
     cli/               # Bootstrap y smoke interactivos
     app.ts             # Composición Express
     server.ts          # Pool runtime, configuración, inicio y cierre
   tests/
 packages/domain/         # Identidad y políticas puras
-packages/application/    # Puertos y casos de uso de identidad/auth
+packages/application/    # Puertos y casos de uso de identidad/auth/usuarios
 packages/security/       # Argon2id, JWT y tokens opacos
 packages/persistence-pg/
   src/                 # Pool, roles/config, tx, migraciones, readiness
-  migrations/postgres/ # 000, 001, 002_auth_sessions.sql
+  migrations/postgres/ # 000, 001, 002, 003_user_admin.sql
   tests/               # Unitarias y PG real
 infrastructure/postgres/init/01-roles.sql
 compose.yaml
@@ -131,6 +144,7 @@ Un lockfile raíz, workspaces npm. No instalar por separado dentro de los paquet
 | npm run db:migrate | Aplicar migraciones pendientes como migrator |
 | npm run db:bootstrap | Inicializar una sola vez empresa y titular con entrada interactiva |
 | npm run auth:smoke | Verificar circuito de autenticación con cuenta ficticia |
+| npm run users:smoke | Verificar administración con titular ficticio; deja un empleado deshabilitado |
 | npm run lint / format:check | Calidad de código |
 | npm run typecheck | Revisar tipos incluidos tests |
 | npm test | Suite rápida, sin DB |
@@ -144,7 +158,7 @@ CI ejecuta verificación y PG real en Node 22/24; revisa vulnerabilidades altas/
 
 ## Límites vigentes
 
-Existen identidad base, bootstrap y autenticación local con sesiones. Faltan invitaciones, recuperación, cambios de contraseña, baja/reactivación y administración de usuarios, además de UI, clientes y finanzas. MFA, retención de sesiones, límites distribuidos y cookie/CSRF/TLS se incorporarán antes de habilitar un despliegue. Los schemas iniciales no son un modelo comercial y las fixtures no se migran a desarrollo. Money/Decimal, UoW específica de repositorios, idempotencia, locks globales de negocio, TLS, backups y procedimientos de liberación se incorporarán en sus respectivas entregas. El puerto de PostgreSQL se publica solo en loopback. No desplegar esta etapa en internet.
+Existen identidad base, bootstrap, autenticación local y administración de usuarios con invitación/activación local. Faltan invitaciones por correo, recuperación, cambios de contraseña, transferencia de titular, además de UI, clientes y finanzas. MFA, retención de sesiones, límites distribuidos y cookie/CSRF/TLS se incorporarán antes de habilitar un despliegue. Los schemas iniciales no son un modelo comercial y las fixtures no se migran a desarrollo. Money/Decimal, UoW específica de repositorios, idempotencia, locks globales de negocio, TLS, backups y procedimientos de liberación se incorporarán en sus respectivas entregas. El puerto de PostgreSQL se publica solo en loopback. No desplegar esta etapa en internet.
 
 ## Documentación
 
@@ -161,3 +175,6 @@ Existen identidad base, bootstrap y autenticación local con sesiones. Faltan in
 
 - [ADR 0005: autenticación y sesiones](docs/adr/0005-autenticacion-sesiones.md)
 - [Entrega 03B](docs/entregas/CAMBIOS_03B.txt)
+
+- [ADR 0006: administración e invitación local](docs/adr/0006-administracion-usuarios.md)
+- [Entrega 03C1](docs/entregas/CAMBIOS_03C1.txt)

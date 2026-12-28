@@ -1,7 +1,8 @@
-import express from "express";
+import express, { type RequestHandler } from "express";
 import helmet from "helmet";
-import type { AuthService } from "@hacienda/application";
+import type { AuthService, UserAdminService } from "@hacienda/application";
 import { AuthHttpError, createAuthRouter } from "./auth/router.js";
+import { createUsersRouter } from "./users/router.js";
 import {
   createErrorHandler,
   notFound,
@@ -13,6 +14,7 @@ export interface AppDependencies {
   readonly logError: LogError;
   readonly checkReadiness: () => Promise<boolean>;
   readonly auth?: AuthService;
+  readonly users?: UserAdminService;
 }
 
 // Construye la app sin abrir sockets, acceder a DB ni crear singletons.
@@ -39,21 +41,31 @@ export function createApp(dependencies: AppDependencies) {
       .json({ status: ready ? "ready" : "unavailable" });
   });
 
+  const ensureReady: RequestHandler = async (_req, _res, next) => {
+    let ready = false;
+    try {
+      ready = await dependencies.checkReadiness();
+    } catch {
+      /* fallar cerrado */
+    }
+    if (!ready) throw new AuthHttpError(503, "SERVICE_UNAVAILABLE");
+    next();
+  };
   if (dependencies.auth) {
     app.use(
       "/api/v1/auth",
-      async (_req, _res, next) => {
-        let ready = false;
-        try {
-          ready = await dependencies.checkReadiness();
-        } catch {
-          /* fallar cerrado */
-        }
-        if (!ready) throw new AuthHttpError(503, "SERVICE_UNAVAILABLE");
-        next();
-      },
-      createAuthRouter(dependencies.auth),
+      ensureReady,
+      createAuthRouter(
+        dependencies.auth,
+        dependencies.users ? { users: dependencies.users } : {},
+      ),
     );
+    if (dependencies.users)
+      app.use(
+        "/api/v1/users",
+        ensureReady,
+        createUsersRouter(dependencies.auth, dependencies.users),
+      );
   }
   app.use(notFound);
   app.use(createErrorHandler(dependencies.logError));

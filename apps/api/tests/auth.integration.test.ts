@@ -395,10 +395,12 @@ describe("Auth HTTP + PostgreSQL 17 real — exclusivamente hacienda_test", () =
     expect(await activeCount()).toBe("1");
   });
 
-  it("runtime no modifica usuarios, no borra tokens ni lee/modifica auditoría", async () => {
+  it("runtime no modifica titularidad ni email, no borra tokens ni lee/modifica auditoría", async () => {
     await login().expect(200);
     for (const sql of [
-      "UPDATE core.users SET revision=revision+1",
+      "UPDATE core.users SET is_owner=false",
+      "UPDATE core.users SET email_norm='otro@example.test'",
+      "DELETE FROM core.users",
       "DELETE FROM core.sessions",
       "UPDATE core.sessions SET expires_at=now()",
       "DELETE FROM core.refresh_tokens",
@@ -409,7 +411,7 @@ describe("Auth HTTP + PostgreSQL 17 real — exclusivamente hacienda_test", () =
       await expect(runtime.query(sql)).rejects.toMatchObject({ code: "42501" });
   });
 
-  it("upgrade 001→002 preserva titular e historial, habilita solo grants nuevos", async () => {
+  it("upgrade desde 001 conserva titular e historial y habilita grants de autenticación", async () => {
     await reset();
     const prior = migrations.filter((m) => m.version <= 1);
     await runMigrations(migrator, prior);
@@ -423,7 +425,7 @@ describe("Auth HTTP + PostgreSQL 17 real — exclusivamente hacienda_test", () =
       runtime.query("SELECT password_hash FROM core.users"),
     ).rejects.toMatchObject({ code: "42501" });
     expect(await runMigrations(migrator, migrations)).toMatchObject({
-      applied: ["002_auth_sessions.sql"],
+      applied: ["002_auth_sessions.sql", "003_user_admin.sql"],
       alreadyApplied: 2,
     });
     const after = (

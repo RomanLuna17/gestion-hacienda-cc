@@ -17,3 +17,4 @@ export {
   type PermissionGrant,
   type PermissionSubject,
 } from "./identity/permissions.js";
+export * from "./identity/user-policy.js";

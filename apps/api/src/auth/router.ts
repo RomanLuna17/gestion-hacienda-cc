@@ -8,6 +8,7 @@ import {
   AuthError,
   type AuthService,
   type Principal,
+  type UserAdminService,
 } from "@hacienda/application";
 import { normalizeEmail, type PermissionCode } from "@hacienda/domain";
 import { createRateLimiter } from "./rate-limit.js";
@@ -68,11 +69,12 @@ export function requirePermission(permission: PermissionCode): RequestHandler {
 
 export function createAuthRouter(
   auth: AuthService,
-  options: { clock?: () => number } = {},
+  options: { clock?: () => number; users?: UserAdminService } = {},
 ) {
   const router = express.Router();
   const ipLogin = createRateLimiter(20, 60_000, 4096, options.clock);
   const emailLogin = createRateLimiter(5, 60_000, 4096, options.clock);
+  const activationIp = createRateLimiter(10, 60_000, 4096, options.clock);
   const tokenOps = createRateLimiter(120, 60_000, 4096, options.clock);
   let hashing = 0;
   const rateLimited = (res: Response) => {
@@ -129,6 +131,30 @@ export function createAuthRouter(
     const input = body(refreshSchema, req.body);
     res.json(await auth.refresh(input.refreshToken, requestId(res)));
   });
+  if (options.users) {
+    const users = options.users;
+    const activationSchema = z
+      .object({
+        activationToken: z.string().min(1).max(128),
+        password: z.string().min(1).max(256),
+      })
+      .strict();
+    router.post("/activate", async (req, res) => {
+      if (!activationIp.allow(ip(req)) || hashing >= 4) return rateLimited(res);
+      const input = body(activationSchema, req.body);
+      hashing++;
+      try {
+        await users.activate(
+          input.activationToken,
+          input.password,
+          requestId(res),
+        );
+        res.status(204).end();
+      } finally {
+        hashing--;
+      }
+    });
+  }
   router.get("/me", authenticateRequest(auth), (_req, res) => {
     const identity = res.locals.auth as { user: Principal };
     res.json({ user: identity.user });

@@ -1,6 +1,10 @@
 import type { ErrorRequestHandler, RequestHandler } from "express";
 import { randomUUID } from "node:crypto";
-import { AuthError } from "@hacienda/application";
+import {
+  AuthError,
+  UserAdminError,
+  type UserAdminErrorCode,
+} from "@hacienda/application";
 import { PgTransactionError } from "@hacienda/persistence-pg";
 import { AuthHttpError } from "../auth/router.js";
 
@@ -16,7 +20,8 @@ export type ErrorCode =
   | "RATE_LIMITED"
   | "UNSUPPORTED_MEDIA_TYPE"
   | "PAYLOAD_TOO_LARGE"
-  | "SERVICE_UNAVAILABLE";
+  | "SERVICE_UNAVAILABLE"
+  | UserAdminErrorCode;
 
 export type HttpErrorBody = {
   error: { code: ErrorCode; requestId: string };
@@ -53,6 +58,23 @@ export function createErrorHandler(logError: LogError): ErrorRequestHandler {
     if (error instanceof AuthError) {
       res.set("WWW-Authenticate", "Bearer");
       res.status(401).json({ error: { code: error.code, requestId } });
+      return;
+    }
+    if (error instanceof UserAdminError) {
+      const statuses: Record<UserAdminErrorCode, number> = {
+        INVALID_INPUT: 400,
+        FORBIDDEN: 403,
+        PROTECTED_ACCOUNT: 403,
+        SELF_MANAGEMENT_FORBIDDEN: 403,
+        USER_NOT_FOUND: 404,
+        EMAIL_IN_USE: 409,
+        REVISION_CONFLICT: 409,
+        INVALID_USER_STATE: 409,
+        INVALID_INVITATION: 401,
+      };
+      res
+        .status(statuses[error.code])
+        .json({ error: { code: error.code, requestId } });
       return;
     }
     if (error instanceof AuthHttpError) {
