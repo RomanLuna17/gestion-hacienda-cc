@@ -1,6 +1,10 @@
 import express, { type RequestHandler } from "express";
 import helmet from "helmet";
-import type { AuthService, UserAdminService } from "@hacienda/application";
+import type {
+  AccountService,
+  AuthService,
+  UserAdminService,
+} from "@hacienda/application";
 import { AuthHttpError, createAuthRouter } from "./auth/router.js";
 import { createUsersRouter } from "./users/router.js";
 import {
@@ -15,6 +19,7 @@ export interface AppDependencies {
   readonly checkReadiness: () => Promise<boolean>;
   readonly auth?: AuthService;
   readonly users?: UserAdminService;
+  readonly accounts?: AccountService;
 }
 
 // Construye la app sin abrir sockets, acceder a DB ni crear singletons.
@@ -55,10 +60,10 @@ export function createApp(dependencies: AppDependencies) {
     app.use(
       "/api/v1/auth",
       ensureReady,
-      createAuthRouter(
-        dependencies.auth,
-        dependencies.users ? { users: dependencies.users } : {},
-      ),
+      createAuthRouter(dependencies.auth, {
+        ...(dependencies.users ? { users: dependencies.users } : {}),
+        ...(dependencies.accounts ? { accounts: dependencies.accounts } : {}),
+      }),
     );
     if (dependencies.users)
       app.use(

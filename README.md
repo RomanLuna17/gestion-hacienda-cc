@@ -178,3 +178,7 @@ Existen identidad base, bootstrap, autenticación local y administración de usu
 
 - [ADR 0006: administración e invitación local](docs/adr/0006-administracion-usuarios.md)
 - [Entrega 03C1](docs/entregas/CAMBIOS_03C1.txt)
+
+### Seguridad de cuentas (03C2A)
+
+Cambio de contraseña propia: `PATCH /api/v1/auth/password`, revocación de todas las sesiones de la cuenta y auditoría atómica. Prueba local interactiva: `npm run password:smoke`. Ver [contrato API](docs/api/ACCOUNTS_03C2A.md) y [ADR 0007](docs/adr/0007-cambio-contrasena.md). Recuperación/email en la próxima entrega.

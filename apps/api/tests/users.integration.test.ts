@@ -643,7 +643,7 @@ describe("Administración HTTP + PostgreSQL 17 real — exclusivamente hacienda_
     app = buildApp();
     const a = await login(ownerEmail).expect(200);
     expect(await runMigrations(migrator, migrations)).toMatchObject({
-      applied: ["003_user_admin.sql"],
+      applied: ["003_user_admin.sql", "004_account_password.sql"],
       alreadyApplied: 3,
     });
     expect(

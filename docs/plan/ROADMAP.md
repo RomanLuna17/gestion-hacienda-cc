@@ -11,7 +11,8 @@ El orden de ramas es una propuesta de implementación; cada entrega requiere apr
 | 03A | feature/core-identidad | Empresa única, titular, usuarios, catálogo de permisos, auditoría inicial y bootstrap CLI atómico. |
 | 03B | feature/autenticacion | Login, JWT, refresh rotativo, sesión única con challenge, revocación y pruebas HTTP/PG. API local. |
 | 03C1 | feature/administracion-usuarios | Listado, roles/permisos, invitación/activación local, reenvío, baja/reactivación inmediata, revocación y auditoría. |
-| 03C2+ | feature/seguridad-cuentas y ramas posteriores | Cambio de contraseña, recuperación, invitaciones por correo, SMTP/entrega confiable y flujo explícito de transferencia de titular (subdividir si necesario). |
+| 03C2A | feature/seguridad-cuentas | Cambio de contraseña propia con reautenticación, revocación de credenciales y auditoría atómicas, titular protegido. |
+| 03C2B+ | feature/recuperacion-cuentas y ramas posteriores | Verificación de correo, recuperación, invitaciones por correo, SMTP/entrega confiable y flujo explícito de transferencia de titular. |
 | 04 | feature/base-web | React/Vite, UI accesible, contratos, cliente HTTP, rutas y login integrado. |
 | 05 | feature/core-clientes | Primer slice de negocio reutilizable de V16: terceros, CRUD, búsqueda, archivado, detalle y pruebas de permisos. Contrato independiente de negocios. |
 | 06 | feature/core-bancos | Cuentas bancarias e instrucciones, autorización y auditoría. |

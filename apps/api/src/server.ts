@@ -1,5 +1,6 @@
 import {
   createPgPool,
+  createAccountRepository,
   createAuthRepository,
   createUserAdminRepository,
   createReadinessCheck,
@@ -10,6 +11,7 @@ import {
 import { randomBytes, randomUUID } from "node:crypto";
 import {
   createAuthService,
+  createAccountService,
   createUserAdminService,
 } from "@hacienda/application";
 import {
@@ -51,6 +53,10 @@ async function main() {
   const app = createApp({
     auth,
     users,
+    accounts: createAccountService({
+      repository: createAccountRepository(pool),
+      passwords,
+    }),
     logError: (event) => console.error(JSON.stringify(event)),
     checkReadiness: createReadinessCheck(pool, migrations),
   });

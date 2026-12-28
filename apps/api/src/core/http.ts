@@ -2,6 +2,7 @@ import type { ErrorRequestHandler, RequestHandler } from "express";
 import { randomUUID } from "node:crypto";
 import {
   AuthError,
+  AccountError,
   UserAdminError,
   type UserAdminErrorCode,
 } from "@hacienda/application";
@@ -14,6 +15,7 @@ export type ErrorCode =
   | "INVALID_CREDENTIALS"
   | "INVALID_SESSION"
   | "INVALID_CHALLENGE"
+  | "INVALID_PASSWORD_INPUT"
   | "INVALID_INPUT"
   | "FORBIDDEN"
   | "ORIGIN_NOT_ALLOWED"
@@ -58,6 +60,10 @@ export function createErrorHandler(logError: LogError): ErrorRequestHandler {
     if (error instanceof AuthError) {
       res.set("WWW-Authenticate", "Bearer");
       res.status(401).json({ error: { code: error.code, requestId } });
+      return;
+    }
+    if (error instanceof AccountError) {
+      res.status(400).json({ error: { code: error.code, requestId } });
       return;
     }
     if (error instanceof UserAdminError) {

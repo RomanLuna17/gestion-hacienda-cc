@@ -10,7 +10,8 @@
     "build": "tsc -p tsconfig.build.json",
     "bootstrap": "node --conditions=development --env-file-if-exists=../../.env --import tsx src/cli/bootstrap.ts",
     "auth:smoke": "node --env-file-if-exists=../../.env --import tsx src/cli/auth-smoke.ts",
-    "users:smoke": "node --env-file-if-exists=../../.env --import tsx src/cli/users-smoke.ts"
+    "users:smoke": "node --env-file-if-exists=../../.env --import tsx src/cli/users-smoke.ts",
+    "password:smoke": "node --env-file-if-exists=../../.env --import tsx src/cli/password-smoke.ts"
   },
   "dependencies": {
     "express": "^5.1.0",
