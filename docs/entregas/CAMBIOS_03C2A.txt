@@ -1,0 +1,60 @@
+GESTIÓN HACIENDA — CUENTAS CORRIENTES
+ENTREGA 03C2A — Cambio de contraseña autenticado
+Base: entrega 03C1 integrada en develop.
+Rama: feature/seguridad-cuentas
+Commit: feat(auth): implementar cambio de contraseña y revocación atómica
+
+1. Qué se hizo
+- Application: createAccountService, AccountRepository y error estable.
+  Valida política, demuestra conocimiento de clave actual y calcula nuevo
+  Argon2id usando el mismo puerto de seguridad de las entregas previas.
+- Persistence: 004_account_password.sql añade una única función SQL acotada.
+  No se cambian migraciones 000–003. RLS del titular se conserva. La función
+  solo cambia password_hash, revision y updated_at; revoca sesiones y audita.
+- Auth HTTP: PATCH /auth/password, sesión autenticada, body estricto, límites
+  por IP/usuario y gate de Argon2 compartido. 204 exige volver a ingresar.
+- CLI password:smoke: titular ficticio autoriza un empleado temporal; se
+  comprueba cambio de su contraseña, rechazo de la vieja, revocación de
+  access/refresh/challenge, conservación de permisos y baja del empleado.
+  NO cambia la contraseña del titular.
+- Pruebas del caso de uso, HTTP y PostgreSQL 17 con concurrencia, protección
+  del titular, rollback de auditoría y upgrade incremental.
+- Actualización de ADR, referencia REST y hoja de ruta.
+
+2. Instalación
+Integrar PR de 03C1, actualizar develop y crear feature/seguridad-cuentas.
+Copiar contenido de 03c2a-seguridad-cuentas/ a raíz del repo conservando .env.
+No se agregan dependencias. No volver a ejecutar bootstrap ni borrar datos.
+  npm ci
+  docker compose up -d --wait postgres
+  npm run db:migrate
+  npm run db:migrate
+Primera desde 03C1 aplica solo 004_account_password.sql;
+segunda no aplica nada (5 migraciones registradas).
+  docker compose --profile test up -d --wait postgres-test
+  npm run verify:db
+  npm audit --audit-level=high
+Terminal 1: npm run dev:api
+Terminal 2: npm run password:smoke
+Escribir PRUEBA, email y contraseña del titular ficticio (no compartirlos).
+Si ya existe sesión, confirmar REEMPLAZAR para cerrarla.
+Esperado PASSWORD_SMOKE_OK. Cuenta ficticia queda deshabilitada; no se borra
+historial. Si falla, revisar último paso y estado de la cuenta; no reintentar
+a ciegas ni modificar tablas manualmente. Esperar 60 s entre repeticiones.
+
+3. Git tras validación
+  git status
+  git add .
+  git diff --cached --stat
+  git diff --cached --check
+  git commit -m "feat(auth): implementar cambio de contraseña y revocación atómica"
+  git push -u origin feature/seguridad-cuentas
+  gh pr create --base develop --head feature/seguridad-cuentas --title "03C2A - Cambio de contraseña" --body "Reautenticación, revocación atómica, protección del titular y pruebas PostgreSQL."
+  gh pr checks feature/seguridad-cuentas --watch
+No fusionar hasta revisar los resultados. Mantener main sin cambios.
+
+4. Decisiones y próximos pasos
+Ver docs/adr/0007-cambio-contrasena.md y docs/api/ACCOUNTS_03C2A.md.
+División deliberada del hito 03C2: recuperación, verificación del correo e
+invitaciones email/Mailpit en 03C2B; entrega confiable y transferencia del
+titular según sus flujos específicos. API solo loopback de desarrollo.

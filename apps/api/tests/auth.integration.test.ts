@@ -425,7 +425,11 @@ describe("Auth HTTP + PostgreSQL 17 real — exclusivamente hacienda_test", () =
       runtime.query("SELECT password_hash FROM core.users"),
     ).rejects.toMatchObject({ code: "42501" });
     expect(await runMigrations(migrator, migrations)).toMatchObject({
-      applied: ["002_auth_sessions.sql", "003_user_admin.sql"],
+      applied: [
+        "002_auth_sessions.sql",
+        "003_user_admin.sql",
+        "004_account_password.sql",
+      ],
       alreadyApplied: 2,
     });
     const after = (

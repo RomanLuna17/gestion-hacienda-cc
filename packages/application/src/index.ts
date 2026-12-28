@@ -12,3 +12,4 @@ export {
 } from "./identity/bootstrap.js";
 export * from "./auth/auth.js";
 export * from "./users/admin.js";
+export * from "./accounts/password.js";

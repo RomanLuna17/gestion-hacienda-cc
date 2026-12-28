@@ -6,6 +6,7 @@ import express, {
 import { z } from "zod";
 import {
   AuthError,
+  type AccountService,
   type AuthService,
   type Principal,
   type UserAdminService,
@@ -69,12 +70,18 @@ export function requirePermission(permission: PermissionCode): RequestHandler {
 
 export function createAuthRouter(
   auth: AuthService,
-  options: { clock?: () => number; users?: UserAdminService } = {},
+  options: {
+    clock?: () => number;
+    users?: UserAdminService;
+    accounts?: AccountService;
+  } = {},
 ) {
   const router = express.Router();
   const ipLogin = createRateLimiter(20, 60_000, 4096, options.clock);
   const emailLogin = createRateLimiter(5, 60_000, 4096, options.clock);
   const activationIp = createRateLimiter(10, 60_000, 4096, options.clock);
+  const passwordIp = createRateLimiter(20, 60_000, 4096, options.clock);
+  const passwordUser = createRateLimiter(5, 60_000, 4096, options.clock);
   const tokenOps = createRateLimiter(120, 60_000, 4096, options.clock);
   let hashing = 0;
   const rateLimited = (res: Response) => {
@@ -91,7 +98,7 @@ export function createAuthRouter(
     next();
   });
   router.use((req, _res, next) => {
-    if (req.method === "POST" && !req.is("application/json"))
+    if (["POST", "PATCH"].includes(req.method) && !req.is("application/json"))
       throw new AuthHttpError(415, "UNSUPPORTED_MEDIA_TYPE");
     next();
   });
@@ -154,6 +161,43 @@ export function createAuthRouter(
         hashing--;
       }
     });
+  }
+  if (options.accounts) {
+    const accounts = options.accounts;
+    const schema = z
+      .object({
+        currentPassword: z.string().min(1).max(256),
+        newPassword: z.string().min(1).max(256),
+      })
+      .strict();
+    router.patch(
+      "/password",
+      (req, res, next) => {
+        if (!passwordIp.allow(ip(req))) return rateLimited(res);
+        next();
+      },
+      authenticateRequest(auth),
+      async (req, res) => {
+        const identity = res.locals.auth as {
+          sessionId: string;
+          user: Principal;
+        };
+        if (!passwordUser.allow(identity.user.id) || hashing >= 4)
+          return rateLimited(res);
+        const input = body(schema, req.body);
+        hashing++;
+        try {
+          await accounts.changePassword(
+            { userId: identity.user.id, sessionId: identity.sessionId },
+            input,
+            requestId(res),
+          );
+          res.status(204).end();
+        } finally {
+          hashing--;
+        }
+      },
+    );
   }
   router.get("/me", authenticateRequest(auth), (_req, res) => {
     const identity = res.locals.auth as { user: Principal };
