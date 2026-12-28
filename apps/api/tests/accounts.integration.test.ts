@@ -434,7 +434,11 @@ describe("Seguridad de cuentas HTTP + PostgreSQL 17 real — exclusivamente haci
       )
     ).rows;
     expect(await runMigrations(migrator, migrations)).toMatchObject({
-      applied: ["004_account_password.sql", "005_account_recovery.sql"],
+      applied: [
+        "004_account_password.sql",
+        "005_account_recovery.sql",
+        "006_owner_transfer.sql",
+      ],
     });
     expect(
       (

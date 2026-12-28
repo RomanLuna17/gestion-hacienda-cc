@@ -524,7 +524,7 @@ describe("Recuperación y correo HTTP + PostgreSQL 17 real — exclusivamente ha
       )
     ).rows;
     expect(await runMigrations(migrator, migrations)).toMatchObject({
-      applied: ["005_account_recovery.sql"],
+      applied: ["005_account_recovery.sql", "006_owner_transfer.sql"],
     });
     expect(
       (

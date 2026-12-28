@@ -2,7 +2,7 @@
 
 Nuevo producto para una única consignataria, según especificación definitiva V1.2 (25/12/2026). Edición conectada prioritaria.
 
-**Estado: administración de usuarios e invitaciones locales (entrega 03C1). No apta para producción.**
+**Estado: transferencia de titularidad (entrega 03C3A). No apta para producción.**
 
 ## Requisitos
 
@@ -41,7 +41,7 @@ Invoke-RestMethod http://127.0.0.1:3000/health
 Invoke-RestMethod http://127.0.0.1:3000/ready
 ```
 
-Esperado: health 200 status=ok; ready 200 status=ready. Si la base no responde o su historial difiere, ready devuelve 503 status=unavailable; también se rechazan las rutas auth con 503. La migración desde 03B aplica 003_user_admin.sql y la segunda muestra applied=[] y alreadyApplied=4. No se ejecutan migraciones automáticamente al arrancar la API.
+Esperado: health 200 status=ok; ready 200 status=ready. Si la base no responde o su historial difiere, ready devuelve 503 status=unavailable; también se rechazan las rutas auth con 503. La migración desde 03C2B aplica 006_owner_transfer.sql y la segunda muestra applied=[] y alreadyApplied=7. No se ejecutan migraciones automáticamente al arrancar la API.
 
 ## Inicializar empresa y titular (una sola vez)
 
@@ -181,8 +181,12 @@ Existen identidad base, bootstrap, autenticación local y administración de usu
 
 ### Seguridad de cuentas (03C2A)
 
-Cambio de contraseña propia: `PATCH /api/v1/auth/password`, revocación de todas las sesiones de la cuenta y auditoría atómica. Prueba local interactiva: `npm run password:smoke`. Ver [contrato API](docs/api/ACCOUNTS_03C2A.md) y [ADR 0007](docs/adr/0007-cambio-contrasena.md). Recuperación/email en la próxima entrega.
+Cambio de contraseña propia: `PATCH /api/v1/auth/password`, revocación de todas las sesiones de la cuenta y auditoría atómica. Prueba local interactiva: `npm run password:smoke`. Ver [contrato API](docs/api/ACCOUNTS_03C2A.md) y [ADR 0007](docs/adr/0007-cambio-contrasena.md). Recuperación/email se incorporó en 03C2B.
 
 ### Recuperación de cuentas y correo (03C2B)
 
 Ver [contrato API](docs/api/RECOVERY_03C2B.md) y [ADR 0008](docs/adr/0008-recuperacion-correo.md). Correo deshabilitado por defecto. En desarrollo local, `docker compose --profile mail up -d mailpit` y `MAIL_MODE=mailpit`, UI en http://127.0.0.1:8026. Prueba interactiva `npm run recovery:smoke`. No enviar correos reales ni usar datos de desarrollo en producción.
+
+### Transferencia explícita de titular (03C3A)
+
+Titular solicita a otro ADMIN activo; el destinatario acepta con su propia contraseña. Vinculación a sesión original y revisiones, caducidad de 15 minutos, ambas sesiones revocadas y auditoría en una transacción. Ver [contrato API](docs/api/OWNERSHIP_03C3A.md) y [ADR 0009](docs/adr/0009-transferencia-titular.md). Ejecutar `npm run owner:smoke` únicamente contra el servicio de test `hacienda_test`; no modifica el titular de desarrollo.

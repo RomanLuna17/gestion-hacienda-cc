@@ -1,0 +1,56 @@
+GESTION HACIENDA CC - ENTREGA 03C3A
+Transferencia bilateral de titularidad (core, no UI).
+
+1. Alcance
+Se continúa desde 03C2B (cf824e5 integrado en develop).
+- application/src/accounts/ownership.ts define caso de uso y puerto.
+- persistence-pg/src/core/ownership-repository.ts implementa adaptador con
+  withTransaction, locks ordenados y funciones SQL acotadas.
+- 006_owner_transfer.sql agrega solicitudes, vista y operaciones específicas;
+  las 000–005 permanecen intactas. Protecciones anteriores siguen activas.
+- apps/api integra cuatro rutas y el error de dominio/aplicación.
+- Tests puros y HTTP + PostgreSQL real validan permisos, concurrencia,
+  caducidad, revisiones, revocaciones, rollback y migración incremental.
+- ADR 0009 y API OWNERSHIP_03C3A explican contrato y decisiones.
+
+2. Instalación después de integrar 03C2B
+  git switch develop
+  git pull --ff-only origin develop
+  git switch -c feature/transferencia-titular
+Copiar contenido de 03c3a-transferencia-titular/ a raíz del repositorio.
+No reemplazar .env, .git, volúmenes ni datos. Detener API anterior.
+  npm ci
+  docker compose up -d --wait postgres
+  npm run db:migrate
+  npm run db:migrate
+Primera ejecución aplica 006_owner_transfer.sql; segunda no aplica nada.
+  docker compose --profile test up -d --wait postgres-test
+  npm run verify:db
+  npm audit --audit-level=high
+  npm run owner:smoke
+Esperado OWNER_SMOKE_OK al pasar todos los casos de ownership en DB test.
+No requiere API ejecutándose ni Mailpit; Supertest monta la aplicación.
+Prueba usa exclusivamente hacienda_test, elimina/recrea sus schemas de test.
+Nunca apuntar TEST_DATABASE_URL a una BD con datos reales.
+No cambia el titular del entorno de desarrollo.
+
+3. Git
+  git status
+  git add .
+  git diff --cached --stat
+  git diff --cached --name-only
+  git diff --cached --check
+  git commit -m "feat(core): incorporar transferencia explícita de titular"
+  git push -u origin feature/transferencia-titular
+  gh pr create --base develop --head feature/transferencia-titular --title "03C3A - Transferencia de titular" --body "Consentimiento bilateral, autorización, revocación atómica, auditoría y pruebas PostgreSQL."
+  gh pr checks feature/transferencia-titular --watch
+Esperar revisión. No fusionar hasta validar. Main sin cambios.
+
+4. Decisiones y pendientes
+Dos administradores activos y reautenticación de ambos; no se pierde
+titular por solicitar. 15 min; si sale el titular o cambia revisión de
+cualquiera, la solicitud deja de ser aceptable. En la aceptación, ambos
+deben iniciar sesión de nuevo. No borrar ni deshabilitar antiguo titular
+automáticamente: conserva ADMIN. No es una recuperación sin contraseña.
+03C3B recuperación offline autorizada requiere diseño operativo separado.
+API y correo continúan solo para desarrollo local. Sin frontend todavía.

@@ -1,6 +1,7 @@
 import {
   createPgPool,
   createAccountRepository,
+  createOwnershipRepository,
   createRecoveryRepository,
   createAuthRepository,
   createUserAdminRepository,
@@ -13,6 +14,7 @@ import { randomBytes, randomUUID } from "node:crypto";
 import {
   createAuthService,
   createAccountService,
+  createOwnershipService,
   createRecoveryService,
   createUserAdminService,
 } from "@hacienda/application";
@@ -73,6 +75,11 @@ async function main() {
             requestId,
           }),
         ),
+    }),
+    ownership: createOwnershipService({
+      repository: createOwnershipRepository(pool),
+      passwords,
+      newId: randomUUID,
     }),
     accounts: createAccountService({
       repository: createAccountRepository(pool),
