@@ -1,13 +1,17 @@
 import {
   createPgPool,
   createAuthRepository,
+  createUserAdminRepository,
   createReadinessCheck,
   DatabaseConfigError,
   loadMigrations,
   readConnectionString,
 } from "@hacienda/persistence-pg";
 import { randomBytes, randomUUID } from "node:crypto";
-import { createAuthService } from "@hacienda/application";
+import {
+  createAuthService,
+  createUserAdminService,
+} from "@hacienda/application";
 import {
   createAccessTokenCodec,
   createArgon2PasswordHasher,
@@ -38,8 +42,15 @@ async function main() {
     access: createAccessTokenCodec(authConfig.secret),
     newId: randomUUID,
   });
+  const users = createUserAdminService({
+    repository: createUserAdminRepository(pool),
+    passwords,
+    tokens: createTokenMaterial(),
+    newId: randomUUID,
+  });
   const app = createApp({
     auth,
+    users,
     logError: (event) => console.error(JSON.stringify(event)),
     checkReadiness: createReadinessCheck(pool, migrations),
   });

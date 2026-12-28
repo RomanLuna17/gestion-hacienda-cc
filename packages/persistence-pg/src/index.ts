@@ -22,3 +22,4 @@ export {
 } from "./transaction.js";
 export { createBootstrapRepository } from "./core/bootstrap-repository.js";
 export { createAuthRepository } from "./core/auth-repository.js";
+export { createUserAdminRepository } from "./core/user-admin-repository.js";

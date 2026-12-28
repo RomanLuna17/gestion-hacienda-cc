@@ -17,11 +17,11 @@
   },
   "dependencies": {
     "pg": "^8.16.0",
-    "@hacienda/application": "0.1.0"
+    "@hacienda/application": "0.1.0",
+    "@hacienda/domain": "0.1.0"
   },
   "devDependencies": {
     "@types/pg": "^8.15.0",
-    "@hacienda/security": "0.1.0",
-    "@hacienda/domain": "0.1.0"
+    "@hacienda/security": "0.1.0"
   }
 }
