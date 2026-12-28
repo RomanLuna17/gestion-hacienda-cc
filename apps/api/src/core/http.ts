@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import {
   AuthError,
   AccountError,
+  OwnershipError,
   RecoveryError,
   UserAdminError,
   type UserAdminErrorCode,
@@ -17,6 +18,7 @@ export type ErrorCode =
   | "INVALID_SESSION"
   | "INVALID_CHALLENGE"
   | "INVALID_PASSWORD_INPUT"
+  | "TRANSFER_NOT_AVAILABLE"
   | "INVALID_ACCOUNT_TOKEN"
   | "MAIL_NOT_CONFIRMED"
   | "INVALID_INPUT"
@@ -63,6 +65,12 @@ export function createErrorHandler(logError: LogError): ErrorRequestHandler {
     if (error instanceof AuthError) {
       res.set("WWW-Authenticate", "Bearer");
       res.status(401).json({ error: { code: error.code, requestId } });
+      return;
+    }
+    if (error instanceof OwnershipError) {
+      res
+        .status(error.code === "FORBIDDEN" ? 403 : 409)
+        .json({ error: { code: error.code, requestId } });
       return;
     }
     if (error instanceof AccountError) {

@@ -13,7 +13,8 @@ El orden de ramas es una propuesta de implementación; cada entrega requiere apr
 | 03C1 | feature/administracion-usuarios | Listado, roles/permisos, invitación/activación local, reenvío, baja/reactivación inmediata, revocación y auditoría. |
 | 03C2A | feature/seguridad-cuentas | Cambio de contraseña propia con reautenticación, revocación de credenciales y auditoría atómicas, titular protegido. |
 | 03C2B | feature/recuperacion-cuentas | Verificación de correo, recuperación de un uso, invitaciones correo y Mailpit local. |
-| 03C3+ / operación | ramas posteriores | Recuperación offline autorizada, transferencia explícita de titular, correo productivo y entrega confiable; MFA según plan. |
+| 03C3A | feature/transferencia-titular | Transferencia bilateral explícita entre administradores activos, reautenticación, revocación atómica y auditoría. |
+| 03C3B / operación | ramas posteriores | Diseñar recuperación local/offline autorizada sin bypass, correo productivo y entrega confiable; MFA según plan. |
 | 04 | feature/base-web | React/Vite, UI accesible, contratos, cliente HTTP, rutas y login integrado. |
 | 05 | feature/core-clientes | Primer slice de negocio reutilizable de V16: terceros, CRUD, búsqueda, archivado, detalle y pruebas de permisos. Contrato independiente de negocios. |
 | 06 | feature/core-bancos | Cuentas bancarias e instrucciones, autorización y auditoría. |

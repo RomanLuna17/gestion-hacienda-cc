@@ -7,6 +7,7 @@ import { z } from "zod";
 import {
   AuthError,
   type AccountService,
+  type OwnershipService,
   type RecoveryService,
   type AuthService,
   type Principal,
@@ -75,6 +76,7 @@ export function createAuthRouter(
     clock?: () => number;
     users?: UserAdminService;
     accounts?: AccountService;
+    ownership?: OwnershipService;
     recovery?: RecoveryService;
   } = {},
 ) {
@@ -297,6 +299,105 @@ export function createAuthRouter(
         hashing--;
       }
     });
+  }
+  if (options.ownership) {
+    const ownership = options.ownership;
+    const actor = (res: Response) => {
+      const identity = res.locals.auth as {
+        sessionId: string;
+        user: Principal;
+      };
+      return { userId: identity.user.id, sessionId: identity.sessionId };
+    };
+    const guard: RequestHandler = (req, res, next) => {
+      if (!passwordIp.allow(ip(req))) return rateLimited(res);
+      next();
+    };
+    const tokenGuard: RequestHandler = (req, res, next) => {
+      if (!tokenOps.allow(ip(req))) return rateLimited(res);
+      next();
+    };
+    const password = z.string().min(1).max(256);
+    router.get(
+      "/owner-transfer/pending",
+      tokenGuard,
+      authenticateRequest(auth),
+      async (_req, res) => {
+        res.json({ transfers: await ownership.pending(actor(res)) });
+      },
+    );
+    router.post(
+      "/owner-transfer/request",
+      guard,
+      authenticateRequest(auth),
+      async (req, res) => {
+        const who = actor(res);
+        if (!passwordUser.allow(who.userId) || hashing >= 4)
+          return rateLimited(res);
+        const input = body(
+          z
+            .object({ targetUserId: z.uuid(), currentPassword: password })
+            .strict(),
+          req.body,
+        );
+        hashing++;
+        try {
+          res
+            .status(201)
+            .json(
+              await ownership.request(
+                who,
+                input.targetUserId,
+                input.currentPassword,
+                requestId(res),
+              ),
+            );
+        } finally {
+          hashing--;
+        }
+      },
+    );
+    router.post(
+      "/owner-transfer/accept",
+      guard,
+      authenticateRequest(auth),
+      async (req, res) => {
+        const who = actor(res);
+        if (!passwordUser.allow(who.userId) || hashing >= 4)
+          return rateLimited(res);
+        const input = body(
+          z
+            .object({ transferId: z.uuid(), currentPassword: password })
+            .strict(),
+          req.body,
+        );
+        hashing++;
+        try {
+          await ownership.accept(
+            who,
+            input.transferId,
+            input.currentPassword,
+            requestId(res),
+          );
+          res.status(204).end();
+        } finally {
+          hashing--;
+        }
+      },
+    );
+    router.post(
+      "/owner-transfer/cancel",
+      tokenGuard,
+      authenticateRequest(auth),
+      async (req, res) => {
+        const input = body(
+          z.object({ transferId: z.uuid() }).strict(),
+          req.body,
+        );
+        await ownership.cancel(actor(res), input.transferId, requestId(res));
+        res.status(204).end();
+      },
+    );
   }
   router.get("/me", authenticateRequest(auth), (_req, res) => {
     const identity = res.locals.auth as { user: Principal };

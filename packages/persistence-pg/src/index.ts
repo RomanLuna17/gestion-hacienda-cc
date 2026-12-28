@@ -25,3 +25,4 @@ export { createAuthRepository } from "./core/auth-repository.js";
 export { createUserAdminRepository } from "./core/user-admin-repository.js";
 export { createAccountRepository } from "./core/account-repository.js";
 export { createRecoveryRepository } from "./core/recovery-repository.js";
+export { createOwnershipRepository } from "./core/ownership-repository.js";

@@ -15,3 +15,4 @@ export * from "./users/admin.js";
 export * from "./accounts/password.js";
 export * from "./accounts/mail.js";
 export * from "./accounts/recovery.js";
+export * from "./accounts/ownership.js";

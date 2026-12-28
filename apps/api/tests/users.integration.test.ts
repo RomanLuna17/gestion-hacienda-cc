@@ -650,6 +650,7 @@ describe("Administración HTTP + PostgreSQL 17 real — exclusivamente hacienda_
         "003_user_admin.sql",
         "004_account_password.sql",
         "005_account_recovery.sql",
+        "006_owner_transfer.sql",
       ],
       alreadyApplied: 3,
     });
