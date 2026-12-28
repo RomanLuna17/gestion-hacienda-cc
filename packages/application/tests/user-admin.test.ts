@@ -73,6 +73,7 @@ describe("casos de uso usuarios independientes de adaptadores", () => {
         id: "id",
         invitationId: "id",
         tokenHash: "digest:opaque-1",
+        delivery: "LOCAL_MANUAL",
       },
       "req",
     );

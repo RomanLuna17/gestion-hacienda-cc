@@ -2,6 +2,7 @@ import express, { type RequestHandler } from "express";
 import helmet from "helmet";
 import type {
   AccountService,
+  RecoveryService,
   AuthService,
   UserAdminService,
 } from "@hacienda/application";
@@ -20,6 +21,7 @@ export interface AppDependencies {
   readonly auth?: AuthService;
   readonly users?: UserAdminService;
   readonly accounts?: AccountService;
+  readonly recovery?: RecoveryService;
 }
 
 // Construye la app sin abrir sockets, acceder a DB ni crear singletons.
@@ -63,6 +65,7 @@ export function createApp(dependencies: AppDependencies) {
       createAuthRouter(dependencies.auth, {
         ...(dependencies.users ? { users: dependencies.users } : {}),
         ...(dependencies.accounts ? { accounts: dependencies.accounts } : {}),
+        ...(dependencies.recovery ? { recovery: dependencies.recovery } : {}),
       }),
     );
     if (dependencies.users)

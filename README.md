@@ -182,3 +182,7 @@ Existen identidad base, bootstrap, autenticación local y administración de usu
 ### Seguridad de cuentas (03C2A)
 
 Cambio de contraseña propia: `PATCH /api/v1/auth/password`, revocación de todas las sesiones de la cuenta y auditoría atómica. Prueba local interactiva: `npm run password:smoke`. Ver [contrato API](docs/api/ACCOUNTS_03C2A.md) y [ADR 0007](docs/adr/0007-cambio-contrasena.md). Recuperación/email en la próxima entrega.
+
+### Recuperación de cuentas y correo (03C2B)
+
+Ver [contrato API](docs/api/RECOVERY_03C2B.md) y [ADR 0008](docs/adr/0008-recuperacion-correo.md). Correo deshabilitado por defecto. En desarrollo local, `docker compose --profile mail up -d mailpit` y `MAIL_MODE=mailpit`, UI en http://127.0.0.1:8026. Prueba interactiva `npm run recovery:smoke`. No enviar correos reales ni usar datos de desarrollo en producción.

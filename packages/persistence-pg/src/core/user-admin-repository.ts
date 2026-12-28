@@ -8,6 +8,7 @@ import {
   type UserAdminRepository,
   type InvitationResult,
   type UserOperation,
+  type InvitationDelivery,
 } from "@hacienda/application";
 import {
   hasPermission,
@@ -156,10 +157,11 @@ async function newInvitation(
   userId: string,
   id: string,
   hash: string,
+  delivery: InvitationDelivery,
 ): Promise<Date> {
   const result = await tx.query<{ expires_at: Date }>(
-    `INSERT INTO core.invitations(id,user_id,invited_by,token_hash) VALUES($1,$2,$3,$4) RETURNING expires_at`,
-    [id, userId, actorId, hash],
+    `INSERT INTO core.invitations(id,user_id,invited_by,token_hash,delivery) VALUES($1,$2,$3,$4,$5) RETURNING expires_at`,
+    [id, userId, actorId, hash, delivery],
   );
   if (!result.rows[0]) throw new Error("INVITATION_WRITE_FAILED");
   return result.rows[0].expires_at;
@@ -173,8 +175,12 @@ async function invitationUser(tx: PgExecutor, hash: string) {
   ).rows[0];
 }
 async function validInvitation(tx: PgExecutor, hash: string) {
-  const r = await tx.query<{ id: string; user_id: string }>(
-    `SELECT i.id,i.user_id FROM core.invitations i JOIN core.users u ON u.id=i.user_id
+  const r = await tx.query<{
+    id: string;
+    user_id: string;
+    delivery: InvitationDelivery;
+  }>(
+    `SELECT i.id,i.user_id,i.delivery FROM core.invitations i JOIN core.users u ON u.id=i.user_id
     WHERE i.token_hash=$1 AND i.used_at IS NULL AND i.revoked_at IS NULL AND i.expires_at>clock_timestamp()
       AND u.status='INVITED' AND u.password_hash IS NULL AND NOT u.is_owner`,
     [hash],
@@ -220,6 +226,7 @@ export function createUserAdminRepository(pool: Pool): UserAdminRepository {
           data.id,
           data.invitationId,
           data.tokenHash,
+          data.delivery,
         );
         const row = await rowFor(tx, data.id);
         await audit(
@@ -229,7 +236,7 @@ export function createUserAdminRepository(pool: Pool): UserAdminRepository {
           "user.invited",
           requestId,
           null,
-          auditData(row),
+          { ...auditData(row), delivery: data.delivery },
         );
         return { user: view(row), expiresAt };
       });
@@ -315,10 +322,20 @@ export function createUserAdminRepository(pool: Pool): UserAdminRepository {
         return view(row);
       });
     },
-    resend(actor, id, revision, invitationId, tokenHash, requestId) {
+    resend(actor, id, revision, invitationId, tokenHash, requestId, delivery) {
       return withTransaction(pool, async (tx) => {
         const prior = await managedTarget(tx, actor, id, revision);
         if (prior.status !== "INVITED" || prior.has_password)
+          throw new UserAdminError("INVALID_USER_STATE");
+        if (
+          delivery === "LOCAL_MANUAL" &&
+          (
+            await tx.query(
+              "SELECT 1 FROM core.invitations WHERE user_id=$1 AND delivery='EMAIL' LIMIT 1",
+              [id],
+            )
+          ).rowCount
+        )
           throw new UserAdminError("INVALID_USER_STATE");
         await revokeInvitations(tx, id);
         const expiresAt = await newInvitation(
@@ -327,6 +344,7 @@ export function createUserAdminRepository(pool: Pool): UserAdminRepository {
           id,
           invitationId,
           tokenHash,
+          delivery,
         );
         await tx.query(
           "UPDATE core.users SET revision=revision+1,updated_at=clock_timestamp() WHERE id=$1",
@@ -340,7 +358,7 @@ export function createUserAdminRepository(pool: Pool): UserAdminRepository {
           "user.invitation_resent",
           requestId,
           auditData(prior),
-          auditData(row),
+          { ...auditData(row), delivery },
         );
         return { user: view(row), expiresAt };
       });
@@ -364,6 +382,14 @@ export function createUserAdminRepository(pool: Pool): UserAdminRepository {
           "UPDATE core.invitations SET used_at=clock_timestamp() WHERE id=$1",
           [invite.id],
         );
+        if (invite.delivery === "EMAIL") {
+          const proof = await tx.query<{ verified: boolean }>(
+            "SELECT core.verify_invitation_email($1,$2) AS verified",
+            [invite.user_id, tokenHash],
+          );
+          if (proof.rows[0]?.verified !== true)
+            throw new Error("INVITATION_EMAIL_PROOF_FAILED");
+        }
         const row = await rowFor(tx, invite.user_id);
         await audit(
           tx,
@@ -372,7 +398,7 @@ export function createUserAdminRepository(pool: Pool): UserAdminRepository {
           "user.activated",
           requestId,
           auditData(prior),
-          { ...auditData(row), delivery: "LOCAL_MANUAL" },
+          { ...auditData(row), delivery: invite.delivery },
         );
         return true;
       });

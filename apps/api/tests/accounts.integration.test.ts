@@ -434,7 +434,7 @@ describe("Seguridad de cuentas HTTP + PostgreSQL 17 real — exclusivamente haci
       )
     ).rows;
     expect(await runMigrations(migrator, migrations)).toMatchObject({
-      applied: ["004_account_password.sql"],
+      applied: ["004_account_password.sql", "005_account_recovery.sql"],
     });
     expect(
       (
@@ -443,7 +443,7 @@ describe("Seguridad de cuentas HTTP + PostgreSQL 17 real — exclusivamente haci
         )
       ).rows,
     ).toEqual(history);
-    expect(await ownerRow()).toEqual(before);
+    expect(await ownerRow()).toEqual({ ...before, email_verified_at: null });
     await me(ownerToken).expect(200);
     await change(ownerToken).expect(204);
   });

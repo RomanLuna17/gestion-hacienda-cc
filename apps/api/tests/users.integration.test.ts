@@ -507,6 +507,7 @@ describe("Administración HTTP + PostgreSQL 17 real — exclusivamente hacienda_
           permissions: [],
           invitationId: randomUUID(),
           tokenHash: tokens.digest(tokens.random()),
+          delivery: "LOCAL_MANUAL",
         },
         randomUUID(),
       ),
@@ -544,6 +545,7 @@ describe("Administración HTTP + PostgreSQL 17 real — exclusivamente hacienda_
         randomUUID(),
         tokens.digest(i.body.activationToken),
         randomUUID(),
+        "LOCAL_MANUAL",
       ),
     ).rejects.toThrow();
     const r = (await migrator.query("SELECT revoked_at FROM core.invitations"))
@@ -613,6 +615,7 @@ describe("Administración HTTP + PostgreSQL 17 real — exclusivamente hacienda_
           permissions: ["clients.read"],
           invitationId: randomUUID(),
           tokenHash: tokens.digest(tokens.random()),
+          delivery: "LOCAL_MANUAL",
         },
         "invalid-request-id",
       ),
@@ -643,7 +646,11 @@ describe("Administración HTTP + PostgreSQL 17 real — exclusivamente hacienda_
     app = buildApp();
     const a = await login(ownerEmail).expect(200);
     expect(await runMigrations(migrator, migrations)).toMatchObject({
-      applied: ["003_user_admin.sql", "004_account_password.sql"],
+      applied: [
+        "003_user_admin.sql",
+        "004_account_password.sql",
+        "005_account_recovery.sql",
+      ],
       alreadyApplied: 3,
     });
     expect(

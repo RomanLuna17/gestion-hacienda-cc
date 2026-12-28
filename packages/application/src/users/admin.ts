@@ -13,6 +13,8 @@ import {
 } from "@hacienda/domain";
 import type { PasswordHasher } from "../identity/bootstrap.js";
 import type { TokenMaterial } from "../auth/auth.js";
+import { deliverMail, type AccountMailer } from "../accounts/mail.js";
+export type InvitationDelivery = "LOCAL_MANUAL" | "EMAIL";
 
 export type UserAdminErrorCode =
   | UserPolicyCode
@@ -20,7 +22,8 @@ export type UserAdminErrorCode =
   | "USER_NOT_FOUND"
   | "EMAIL_IN_USE"
   | "REVISION_CONFLICT"
-  | "INVALID_INVITATION";
+  | "INVALID_INVITATION"
+  | "MAIL_DISABLED";
 export class UserAdminError extends Error {
   constructor(public readonly code: UserAdminErrorCode) {
     super(code);
@@ -60,6 +63,7 @@ export interface InviteWrite {
   readonly permissions: readonly PermissionCode[];
   readonly invitationId: string;
   readonly tokenHash: string;
+  readonly delivery: InvitationDelivery;
 }
 export interface EditUserWrite {
   readonly name: string;
@@ -98,6 +102,7 @@ export interface UserAdminRepository {
     invitationId: string,
     tokenHash: string,
     requestId: string,
+    delivery: InvitationDelivery,
   ): Promise<InvitationResult>;
   canActivate(tokenHash: string): Promise<boolean>;
   activate(
@@ -111,6 +116,7 @@ export interface UserAdminDependencies {
   readonly passwords: PasswordHasher;
   readonly tokens: TokenMaterial;
   readonly newId: () => string;
+  readonly mailer?: AccountMailer;
 }
 function input<T>(fn: () => T): T {
   try {
@@ -147,7 +153,34 @@ export function createUserAdminService({
   passwords,
   tokens,
   newId,
+  mailer,
 }: UserAdminDependencies) {
+  function checkDelivery(delivery: InvitationDelivery) {
+    if (delivery !== "LOCAL_MANUAL" && delivery !== "EMAIL")
+      throw new UserAdminError("INVALID_INPUT");
+    if (delivery === "EMAIL" && !mailer)
+      throw new UserAdminError("MAIL_DISABLED");
+  }
+  async function delivered(
+    result: InvitationResult,
+    activationToken: string,
+    delivery: InvitationDelivery,
+  ) {
+    const common = {
+      user: result.user,
+      expiresAt: result.expiresAt.toISOString(),
+    };
+    if (delivery === "EMAIL" && mailer) {
+      const mailStatus = await deliverMail(mailer, {
+        kind: "INVITATION",
+        to: result.user.email,
+        token: activationToken,
+        expiresAt: result.expiresAt,
+      });
+      return { ...common, delivery: "EMAIL" as const, mailStatus };
+    }
+    return { ...common, delivery: "LOCAL_MANUAL" as const, activationToken };
+  }
   return {
     list(actor: AdminActor, limit: number, offset: number) {
       if (
@@ -166,11 +199,14 @@ export function createUserAdminService({
       data: {
         name: string;
         email: string;
+        delivery?: InvitationDelivery | undefined;
         role: Role;
         permissions: readonly string[];
       },
       requestId: string,
     ) {
+      const delivery = data.delivery ?? "LOCAL_MANUAL";
+      checkDelivery(delivery);
       const details = editData(data);
       const email = input(() => normalizeEmail(data.email));
       const activationToken = tokens.random();
@@ -182,16 +218,11 @@ export function createUserAdminService({
           id: newId(),
           invitationId: newId(),
           tokenHash: tokens.digest(activationToken),
+          delivery,
         },
         requestId,
       );
-      // Exclusivamente entrega manual local. Ningún claim de verificación email.
-      return {
-        user: result.user,
-        activationToken,
-        expiresAt: result.expiresAt.toISOString(),
-        delivery: "LOCAL_MANUAL" as const,
-      };
+      return delivered(result, activationToken, delivery);
     },
     edit(
       actor: AdminActor,
@@ -220,7 +251,9 @@ export function createUserAdminService({
       id: string,
       revision: number,
       requestId: string,
+      delivery: InvitationDelivery = "LOCAL_MANUAL",
     ) {
+      checkDelivery(delivery);
       validRevision(revision);
       const activationToken = tokens.random();
       const result = await repository.resend(
@@ -230,13 +263,9 @@ export function createUserAdminService({
         newId(),
         tokens.digest(activationToken),
         requestId,
+        delivery,
       );
-      return {
-        user: result.user,
-        activationToken,
-        expiresAt: result.expiresAt.toISOString(),
-        delivery: "LOCAL_MANUAL" as const,
-      };
+      return delivered(result, activationToken, delivery);
     },
     async activate(
       activationToken: string,

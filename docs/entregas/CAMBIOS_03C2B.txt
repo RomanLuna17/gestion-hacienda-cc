@@ -1,0 +1,78 @@
+GESTIÓN HACIENDA — CUENTAS CORRIENTES
+ENTREGA 03C2B — Recuperación de cuentas y correo local
+Base: 03C2A integrada en develop.
+Rama: feature/recuperacion-cuentas
+Commit: feat(auth): incorporar recuperación e invitaciones por correo
+
+1. Qué se hizo
+- Application: RecoveryService/RecoveryRepository; AccountMailer y
+  contratos de entrega; invitación EMAIL opcional sin exponer código.
+- PostgreSQL: 005_account_recovery.sql, email_verified_at, tokens de
+  verificación/reset por propósito y revisión; funciones SQL acotadas
+  para titular, consumo único, revocación atómica y auditoría.
+- API: estado de verificación, solicitud + confirmación, forgot/reset,
+  ampliación invite/resend. Rate limit y gate Argon2 compartido.
+- Infraestructura local: Nodemailer (dependencia exacta con lockfile),
+  Mailpit perfil mail, SMTP loopback 1026, UI loopback 8026; desactivado
+  por defecto. Un aviso sin contraseña después de recuperar la clave.
+- Pruebas unitarias, SMTP real fixture, HTTP/PG real, protección del
+  titular, races, rollback, upgrade y compatibilidad 03C1/03C2A.
+- No se modifican las migraciones 000–004.
+
+2. Instalación
+Integrar PR anterior, actualizar develop y crear feature/recuperacion-cuentas.
+Copiar contenido de 03c2b-recuperacion-cuentas/ a raíz del repo.
+Conservar .env/JWT_SECRET y volúmenes. Detener API anterior.
+  npm ci
+  docker compose up -d --wait postgres
+  npm run db:migrate
+  npm run db:migrate
+Desde 03C2A aplica solo 005_account_recovery.sql; segunda no aplica nada
+(6 migraciones registradas).
+  docker compose --profile test up -d --wait postgres-test
+  npm run verify:db
+  npm audit --audit-level=high
+
+3. Mailpit y smoke
+  docker compose --profile mail up -d mailpit
+  docker compose ps
+Abrir http://127.0.0.1:8026 (UI capturadora; no envía a buzones reales).
+Terminal 1 (PowerShell):
+  $env:MAIL_MODE = "mailpit"
+  npm run dev:api
+Terminal 2:
+  npm run recovery:smoke
+PRUEBA, titular ficticio y contraseña privada. Confirmar REEMPLAZAR solo
+si corresponde. Copiar de Mailpit el código de invitación del empleado
+temporal indicado y luego el de recuperación del MISMO destinatario;
+no imprimir ni compartirlos, cada código se utiliza una vez.
+Esperado RECOVERY_SMOKE_OK y aviso de clave restablecida sin secreto.
+El script no modifica clave ni verificación del titular y deja al
+empleado temporal deshabilitado. Si falla, revisar último paso y estado;
+no borrar datos ni reintentar a ciegas. SMTP puede demorar unos segundos.
+La configuración MAIL_MODE de PowerShell aplica a esa terminal; para
+persistirla en desarrollo agregar/editar MAIL_MODE=mailpit en .env.
+Sin ella el correo queda disabled y las invitaciones manuales funcionan.
+Si port 1026/8026 está ocupado, resolver conflicto antes de ejecutar.
+
+4. Git después de pruebas
+  git status
+  git add .
+  git diff --cached --stat
+  git diff --cached --name-only
+  git diff --cached --check
+  git commit -m "feat(auth): incorporar recuperación e invitaciones por correo"
+  git push -u origin feature/recuperacion-cuentas
+  gh pr create --base develop --head feature/recuperacion-cuentas --title "03C2B - Recuperación de cuentas" --body "Correo verificado, invitaciones EMAIL, recuperación de un uso, Mailpit local y pruebas."
+  gh pr checks feature/recuperacion-cuentas --watch
+Esperar revisión; no fusionar hasta validar. Main sin cambios.
+
+5. Alcance/decisiones
+Ver ADR 0008 y API RECOVERY_03C2B. Mailpit prueba transporte, no verifica
+buzones reales. No hay SMTP productivo ni cola durable todavía. Cuando
+SMTP no confirma, invitación persiste (reenvío explícito), forgot sigue
+genérico, reset confirmado no se revierte. No hay auto retry ni enlace a
+UI inexistente. No se modifica email. Recuperación offline, transferencia
+de titular, MFA, cookies/CSRF, entrega durable y transporte seguro quedan
+para sus etapas. El entorno de desarrollo no debe reutilizarse como DB
+de producción.

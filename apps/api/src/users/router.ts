@@ -18,13 +18,21 @@ const role = z.enum(["ADMIN", "EMPLEADO"]);
 const permissions = z.array(z.string().min(1).max(80)).max(28);
 const name = z.string().min(1).max(160);
 const revision = z.number().int().min(1).max(2147483647);
+const delivery = z.enum(["LOCAL_MANUAL", "EMAIL"]);
 const inviteSchema = z
-  .object({ name, email: z.string().min(1).max(320), role, permissions })
+  .object({
+    name,
+    email: z.string().min(1).max(320),
+    role,
+    permissions,
+    delivery: delivery.optional(),
+  })
   .strict();
 const editSchema = z
   .object({ name, role, permissions, expectedRevision: revision })
   .strict();
 const changeSchema = z.object({ expectedRevision: revision }).strict();
+const resendSchema = changeSchema.extend({ delivery: delivery.optional() });
 const idSchema = z
   .string()
   .regex(
@@ -108,9 +116,15 @@ export function createUsersRouter(auth: AuthService, users: UserAdminService) {
     });
   });
   router.post("/:id/resend", async (req, res) => {
-    const { expectedRevision } = parse(changeSchema, req.body);
+    const { expectedRevision, delivery } = parse(resendSchema, req.body);
     res.json(
-      await users.resend(actor(res), id(req), expectedRevision, requestId(res)),
+      await users.resend(
+        actor(res),
+        id(req),
+        expectedRevision,
+        requestId(res),
+        delivery,
+      ),
     );
   });
   for (const operation of [

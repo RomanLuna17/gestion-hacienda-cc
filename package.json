@@ -33,7 +33,8 @@
     "db:bootstrap": "npm run build:shared && npm run bootstrap --workspace @hacienda/api",
     "auth:smoke": "npm run auth:smoke --workspace @hacienda/api",
     "users:smoke": "npm run users:smoke --workspace @hacienda/api",
-    "password:smoke": "npm run password:smoke --workspace @hacienda/api"
+    "password:smoke": "npm run password:smoke --workspace @hacienda/api",
+    "recovery:smoke": "npm run recovery:smoke --workspace @hacienda/api"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
