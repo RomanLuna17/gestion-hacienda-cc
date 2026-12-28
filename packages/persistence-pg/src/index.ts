@@ -19,3 +19,4 @@ export {
   type PgExecutor,
   type TransactionCode,
 } from "./transaction.js";
+export { createBootstrapRepository } from "./core/bootstrap-repository.js";

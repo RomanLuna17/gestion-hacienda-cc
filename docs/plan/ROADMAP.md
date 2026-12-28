@@ -8,7 +8,8 @@ El orden de ramas es una propuesta de implementación; cada entrega requiere apr
 | 00 | main (bootstrap) | Repositorio privado, documentos de alcance, fuentes identificadas y flujo Git. No es producción. |
 | 01 | feature/base-tecnica | Workspace npm reproducible; API Express mínima compilable, config, health, errores, lint, pruebas y CI. |
 | 02 | feature/persistencia-postgres | PostgreSQL 17 de desarrollo y pruebas aisladas, pool, migraciones con lock/checksum, roles y transacciones; pruebas reales. Sin importar esquema V16. |
-| 03 | feature/core-identidad | Empresa única, titular, usuarios, permisos, sesiones/invitación/recuperación; backend y pruebas de seguridad. Puede subdividirse. |
+| 03A | feature/core-identidad | Empresa única, titular, usuarios, catálogo de permisos, auditoría inicial y bootstrap CLI atómico. |
+| 03B+ | feature/autenticacion y ramas posteriores | Login, sesiones, invitación, recuperación y administración de usuarios; pruebas de seguridad. Dividir por resultado verificable. |
 | 04 | feature/base-web | React/Vite, UI accesible, contratos, cliente HTTP, rutas y login integrado. |
 | 05 | feature/core-clientes | Primer slice de negocio reutilizable de V16: terceros, CRUD, búsqueda, archivado, detalle y pruebas de permisos. Contrato independiente de negocios. |
 | 06 | feature/core-bancos | Cuentas bancarias e instrucciones, autorización y auditoría. |
