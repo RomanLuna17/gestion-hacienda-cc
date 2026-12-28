@@ -35,3 +35,5 @@ export function createArgon2PasswordHasher(): PasswordHasher {
     },
   };
 }
+
+export { createAccessTokenCodec, createTokenMaterial } from "./auth/tokens.js";

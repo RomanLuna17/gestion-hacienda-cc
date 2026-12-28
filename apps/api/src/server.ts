@@ -1,15 +1,27 @@
 import {
   createPgPool,
+  createAuthRepository,
   createReadinessCheck,
   DatabaseConfigError,
   loadMigrations,
   readConnectionString,
 } from "@hacienda/persistence-pg";
+import { randomBytes, randomUUID } from "node:crypto";
+import { createAuthService } from "@hacienda/application";
+import {
+  createAccessTokenCodec,
+  createArgon2PasswordHasher,
+  createTokenMaterial,
+} from "@hacienda/security";
+import { loadAuthConfig } from "./auth/config.js";
 import { createApp } from "./app.js";
 import { loadConfig } from "./core/config.js";
 
 async function main() {
   const config = loadConfig();
+  const authConfig = loadAuthConfig(config);
+  const passwords = createArgon2PasswordHasher();
+  const dummyHash = await passwords.hash(randomBytes(32).toString("base64url"));
   // Solo credenciales de runtime. Las migraciones nunca se ejecutan al arrancar.
   const connectionString = readConnectionString("runtime");
   const migrations = await loadMigrations();
@@ -18,7 +30,16 @@ async function main() {
     role: "runtime",
     logError: (event) => console.error(JSON.stringify(event)),
   });
+  const auth = createAuthService({
+    repository: createAuthRepository(pool),
+    passwords,
+    dummyHash,
+    tokens: createTokenMaterial(),
+    access: createAccessTokenCodec(authConfig.secret),
+    newId: randomUUID,
+  });
   const app = createApp({
+    auth,
     logError: (event) => console.error(JSON.stringify(event)),
     checkReadiness: createReadinessCheck(pool, migrations),
   });
@@ -76,7 +97,12 @@ main().catch((error: unknown) => {
       reason:
         error instanceof DatabaseConfigError
           ? error.message
-          : "CONFIG_OR_START_FAILED",
+          : error instanceof Error &&
+              (error.message === "AUTH_NON_LOCAL_NOT_SUPPORTED" ||
+                error.message ===
+                  "Configuración inválida: JWT_SECRET (64 dígitos hexadecimales)")
+            ? error.message
+            : "CONFIG_OR_START_FAILED",
     }),
   );
   process.exitCode = 1;

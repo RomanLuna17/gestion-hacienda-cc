@@ -1,5 +1,7 @@
 import express from "express";
 import helmet from "helmet";
+import type { AuthService } from "@hacienda/application";
+import { AuthHttpError, createAuthRouter } from "./auth/router.js";
 import {
   createErrorHandler,
   notFound,
@@ -10,6 +12,7 @@ import {
 export interface AppDependencies {
   readonly logError: LogError;
   readonly checkReadiness: () => Promise<boolean>;
+  readonly auth?: AuthService;
 }
 
 // Construye la app sin abrir sockets, acceder a DB ni crear singletons.
@@ -36,7 +39,22 @@ export function createApp(dependencies: AppDependencies) {
       .json({ status: ready ? "ready" : "unavailable" });
   });
 
-  // /api/v1 se incorporará cuando existan casos de uso reales.
+  if (dependencies.auth) {
+    app.use(
+      "/api/v1/auth",
+      async (_req, _res, next) => {
+        let ready = false;
+        try {
+          ready = await dependencies.checkReadiness();
+        } catch {
+          /* fallar cerrado */
+        }
+        if (!ready) throw new AuthHttpError(503, "SERVICE_UNAVAILABLE");
+        next();
+      },
+      createAuthRouter(dependencies.auth),
+    );
+  }
   app.use(notFound);
   app.use(createErrorHandler(dependencies.logError));
   return app;

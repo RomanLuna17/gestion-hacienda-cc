@@ -8,7 +8,8 @@
     "start": "node --env-file-if-exists=../../.env dist/server.js",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "build": "tsc -p tsconfig.build.json",
-    "bootstrap": "node --conditions=development --env-file-if-exists=../../.env --import tsx src/cli/bootstrap.ts"
+    "bootstrap": "node --conditions=development --env-file-if-exists=../../.env --import tsx src/cli/bootstrap.ts",
+    "auth:smoke": "node --env-file-if-exists=../../.env --import tsx src/cli/auth-smoke.ts"
   },
   "dependencies": {
     "express": "^5.1.0",
