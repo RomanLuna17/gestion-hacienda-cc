@@ -2,7 +2,7 @@
 
 Nuevo producto para una única consignataria, según especificación definitiva V1.2 (25/12/2026). Edición conectada prioritaria.
 
-**Estado: base técnica y persistencia PostgreSQL (entrega 02). No apta para producción.**
+**Estado: identidad base e inicialización de instalación (entrega 03A). No apta para producción.**
 
 ## Requisitos
 
@@ -36,7 +36,19 @@ Invoke-RestMethod http://127.0.0.1:3000/ready
 
 Esperado: health 200 status=ok; ready 200 status=ready. Si la base no responde o su historial difiere, ready devuelve 503 status=unavailable; health sigue siendo del proceso HTTP. No existe aún /api/v1 de negocio.
 
-La segunda migración debe mostrar applied=[] y alreadyApplied=1 en esta etapa (000_foundation.sql). No se ejecutan migraciones automáticamente al arrancar la API.
+La primera ejecución desde entrega 02 aplica 001_core.sql sin modificar 000_foundation.sql; la segunda muestra applied=[] y alreadyApplied=2. No se ejecutan migraciones automáticamente al arrancar la API.
+
+## Inicializar empresa y titular (una sola vez)
+
+Con las migraciones aplicadas y el entorno local configurado:
+
+```powershell
+npm run db:bootstrap
+```
+
+El operador ingresa razón social, CUIT, nombre y email del titular y contraseña en una terminal interactiva. Usar datos ficticios en desarrollo. La contraseña se enmascara, se confirma y solo se guarda su hash Argon2id. No usar argumentos, variables de entorno ni archivos para pasarla. Se crean empresa, titular activo y auditoría en una transacción. Una segunda ejecución devuelve ALREADY_INITIALIZED y no vuelve a pedir datos. Si la instalación está inconsistente, detenerse e investigar; no borrar datos ni reintentar a ciegas. La CLI utiliza el rol migrator, reservado al operador de instalación y no a la API.
+
+La readiness HTTP valida el esquema, no significa que exista un titular ni que haya autenticación disponible. No hay login ni endpoints públicos de identidad todavía.
 
 ## Pruebas reales
 
@@ -75,9 +87,12 @@ apps/api/
     app.ts             # Composición Express
     server.ts          # Pool runtime, configuración, inicio y cierre
   tests/
+packages/domain/         # Identidad y políticas puras
+packages/application/    # Puertos y caso de uso bootstrap
+packages/security/       # Adaptador Argon2id
 packages/persistence-pg/
   src/                 # Pool, roles/config, tx, migraciones, readiness
-  migrations/postgres/ # 000_foundation.sql; futuros SQL versionados
+  migrations/postgres/ # 000_foundation.sql, 001_core.sql
   tests/               # Unitarias y PG real
 infrastructure/postgres/init/01-roles.sql
 compose.yaml
@@ -86,7 +101,7 @@ docs/{adr,plan,entregas}/
 package.json / package-lock.json
 ```
 
-Un lockfile raíz, workspaces npm. No instalar por separado dentro de los paquetes. La API importa @hacienda/persistence-pg por su entry point público. Se compila primero ese workspace; dev usa condición development para cargar fuente TS. La futura capa application no debe importar pg ni usar SQL.
+Un lockfile raíz, workspaces npm. No instalar por separado dentro de los paquetes. La API importa @hacienda/persistence-pg por su entry point público. Se compila primero ese workspace; dev usa condición development para cargar fuente TS. Application depende del dominio, no de pg ni SQL; los adaptadores implementan sus puertos. El build respeta el orden dominio → aplicación → seguridad → persistencia → API.
 
 ## Comandos
 
@@ -95,6 +110,7 @@ Un lockfile raíz, workspaces npm. No instalar por separado dentro de los paquet
 | npm ci | Instalación reproducible |
 | npm run dev:api | API en desarrollo, recarga automática |
 | npm run db:migrate | Aplicar migraciones pendientes como migrator |
+| npm run db:bootstrap | Inicializar una sola vez empresa y titular con entrada interactiva |
 | npm run lint / format:check | Calidad de código |
 | npm run typecheck | Revisar tipos incluidos tests |
 | npm test | Suite rápida, sin DB |
@@ -108,7 +124,7 @@ CI ejecuta verificación y PG real en Node 22/24; revisa vulnerabilidades altas/
 
 ## Límites vigentes
 
-No hay usuarios, empresa, clientes o finanzas aún. Los schemas iniciales no son un modelo comercial y las fixtures no se migran a desarrollo. Money/Decimal, UoW específica de repositorios, idempotencia, locks globales de negocio, TLS, backups y procedimientos de liberación se incorporarán en sus respectivas entregas. El puerto de PostgreSQL se publica solo en loopback. No desplegar esta etapa en internet.
+Existe el esquema de empresa, usuarios y permisos, y el bootstrap CLI. No hay login, invitaciones, sesiones, recuperación, administración de usuarios ni clientes o finanzas aún. Los schemas iniciales no son un modelo comercial y las fixtures no se migran a desarrollo. Money/Decimal, UoW específica de repositorios, idempotencia, locks globales de negocio, TLS, backups y procedimientos de liberación se incorporarán en sus respectivas entregas. El puerto de PostgreSQL se publica solo en loopback. No desplegar esta etapa en internet.
 
 ## Documentación
 
@@ -119,3 +135,6 @@ No hay usuarios, empresa, clientes o finanzas aún. Los schemas iniciales no son
 - [Plan incremental](docs/plan/ROADMAP.md)
 - [Flujo Git](docs/plan/FLUJO-GIT.md)
 - [Entrega 02](docs/entregas/CAMBIOS_02.txt)
+
+- [ADR 0004: identidad e inicialización](docs/adr/0004-core-identidad.md)
+- [Entrega 03A](docs/entregas/CAMBIOS_03A.txt)

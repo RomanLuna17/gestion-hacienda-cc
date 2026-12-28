@@ -7,13 +7,19 @@
     "dev": "node --conditions=development --watch --import tsx --env-file-if-exists=../../.env src/server.ts",
     "start": "node --env-file-if-exists=../../.env dist/server.js",
     "typecheck": "tsc --noEmit -p tsconfig.json",
-    "build": "tsc -p tsconfig.build.json"
+    "build": "tsc -p tsconfig.build.json",
+    "bootstrap": "node --conditions=development --env-file-if-exists=../../.env --import tsx src/cli/bootstrap.ts"
   },
   "dependencies": {
     "express": "^5.1.0",
     "helmet": "^8.1.0",
     "zod": "^4.6.7",
-    "@hacienda/persistence-pg": "0.1.0"
+    "@hacienda/persistence-pg": "0.1.0",
+    "@hacienda/domain": "0.1.0",
+    "@hacienda/application": "0.1.0",
+    "@hacienda/security": "0.1.0",
+    "@inquirer/input": "5.2.2",
+    "@inquirer/password": "5.3.2"
   },
   "devDependencies": {
     "@types/express": "^5.0.0",

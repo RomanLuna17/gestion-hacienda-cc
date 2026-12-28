@@ -1,0 +1,62 @@
+GESTIÓN HACIENDA — CUENTAS CORRIENTES
+ENTREGA 03A — Identidad base y bootstrap
+Base: entrega 02 (feature/persistencia-postgres integrada en develop).
+Rama: feature/core-identidad
+Commit sugerido: feat(core): incorporar identidad e inicializacion segura
+
+1. Qué se hizo
+- Nuevos workspaces @hacienda/domain, @hacienda/application y @hacienda/security.
+- Domain: roles ADMIN/EMPLEADO, estados INVITED/ACTIVE/DISABLED, catálogo
+  inicial de 28 permisos, denegación por defecto, validación de identidad.
+- Application: caso de uso inicializar instalación y puertos de persistencia
+  y hash. No importa ORM, SQL, Express ni Argon2.
+- Security: adaptador Argon2id con sal aleatoria y parámetros explícitos.
+- Persistence: 001_core.sql, repositorio bootstrap, empresa singleton,
+  titular protegido, usuarios, catálogo/asignaciones y auditoría inicial.
+- API CLI: npm run db:bootstrap. Terminal interactiva, contraseña enmascarada
+  y confirmada; no se admite contraseña por argumentos. No es un endpoint.
+- Ajustes al build, lockfile, reglas de lint y documentación, sin tocar 000.
+- Pruebas rápidas y pruebas con PostgreSQL 17 real.
+
+2. Por qué
+El módulo queda separado de la infraestructura para reutilizar lógica y
+contratos. El alta inicial no equivale al login: primero se establecen las
+invariantes de datos. El lock y la transacción contienen la carrera de dos
+operadores y el fallo en auditoría. No usar contraseña predeterminada.
+
+3. Instalación
+Desde develop actualizado, crear feature/core-identidad, copiar overlay
+03a-core-identidad/ dentro de la raíz del repositorio. Mantener .env de 02.
+  npm ci
+  docker compose up -d --wait postgres
+  npm run db:migrate
+  npm run db:migrate
+  npm run db:bootstrap
+Ingresar datos de prueba, no datos reales. Una segunda ejecución debe
+mostrar ALREADY_INITIALIZED (salida no cero). No eliminar volúmenes.
+  docker compose --profile test up -d --wait postgres-test
+  npm run verify:db
+  npm audit --audit-level=high
+
+4. Git
+Crear rama desde develop luego de merge de PR de 02:
+  git switch develop
+  git pull --ff-only origin develop
+  git switch -c feature/core-identidad
+Tras validar copia, migración, bootstrap y pruebas:
+  git status
+  git add .
+  git diff --cached --stat
+  git diff --cached --check
+  git commit -m "feat(core): incorporar identidad e inicializacion segura"
+  git push -u origin feature/core-identidad
+  gh pr create --base develop --head feature/core-identidad --title "feat(core): identidad y bootstrap de instalacion" --body "Entrega 03A. Empresa unica, titular, permisos, auditoria y pruebas PostgreSQL."
+  gh pr checks feature/core-identidad --watch
+No fusionar este PR hasta revisar los resultados.
+
+5. Pendiente
+03B+: autenticación/sesiones, invitaciones y recuperación, administración
+de usuarios, reactivación, transferencia de titular, permisos efectivos en
+API y auditoría de operaciones. No es una aplicación productiva.
+No se cambian datos de V16, no se agrega DB multi-tenant y no se modifican
+reglas financieras. Ver ADR 0004 para decisiones, riesgos y alternativas.
