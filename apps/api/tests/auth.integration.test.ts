@@ -429,6 +429,7 @@ describe("Auth HTTP + PostgreSQL 17 real — exclusivamente hacienda_test", () =
         "002_auth_sessions.sql",
         "003_user_admin.sql",
         "004_account_password.sql",
+        "005_account_recovery.sql",
       ],
       alreadyApplied: 2,
     });

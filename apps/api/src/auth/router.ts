@@ -7,6 +7,7 @@ import { z } from "zod";
 import {
   AuthError,
   type AccountService,
+  type RecoveryService,
   type AuthService,
   type Principal,
   type UserAdminService,
@@ -74,6 +75,7 @@ export function createAuthRouter(
     clock?: () => number;
     users?: UserAdminService;
     accounts?: AccountService;
+    recovery?: RecoveryService;
   } = {},
 ) {
   const router = express.Router();
@@ -82,6 +84,9 @@ export function createAuthRouter(
   const activationIp = createRateLimiter(10, 60_000, 4096, options.clock);
   const passwordIp = createRateLimiter(20, 60_000, 4096, options.clock);
   const passwordUser = createRateLimiter(5, 60_000, 4096, options.clock);
+  const forgotIp = createRateLimiter(20, 60_000, 4096, options.clock);
+  const forgotEmail = createRateLimiter(3, 15 * 60_000, 4096, options.clock);
+  const recoveryTokenIp = createRateLimiter(15, 60_000, 4096, options.clock);
   const tokenOps = createRateLimiter(120, 60_000, 4096, options.clock);
   let hashing = 0;
   const rateLimited = (res: Response) => {
@@ -198,6 +203,100 @@ export function createAuthRouter(
         }
       },
     );
+  }
+  if (options.recovery) {
+    const recovery = options.recovery;
+    const actor = (res: Response) => {
+      const identity = res.locals.auth as {
+        sessionId: string;
+        user: Principal;
+      };
+      return { userId: identity.user.id, sessionId: identity.sessionId };
+    };
+    const verificationSchema = z
+      .object({ currentPassword: z.string().min(1).max(256) })
+      .strict();
+    const tokenSchema = z
+      .object({ token: z.string().min(1).max(128) })
+      .strict();
+    const forgotSchema = z.object({ email: z.string().max(320) }).strict();
+    const resetSchema = tokenSchema.extend({
+      newPassword: z.string().min(1).max(256),
+    });
+    router.get(
+      "/email-verification",
+      authenticateRequest(auth),
+      async (_req, res) => {
+        res.json(await recovery.status(actor(res)));
+      },
+    );
+    router.post(
+      "/email-verification/request",
+      (req, res, next) => {
+        if (!passwordIp.allow(ip(req))) return rateLimited(res);
+        next();
+      },
+      authenticateRequest(auth),
+      async (req, res) => {
+        const who = actor(res);
+        if (!passwordUser.allow(who.userId) || hashing >= 4)
+          return rateLimited(res);
+        const input = body(verificationSchema, req.body);
+        hashing++;
+        try {
+          await recovery.requestVerification(
+            who,
+            input.currentPassword,
+            requestId(res),
+          );
+          res.status(202).json({ status: "accepted" });
+        } finally {
+          hashing--;
+        }
+      },
+    );
+    router.post(
+      "/email-verification",
+      (req, res, next) => {
+        if (!recoveryTokenIp.allow(ip(req))) return rateLimited(res);
+        next();
+      },
+      authenticateRequest(auth),
+      async (req, res) => {
+        await recovery.confirmVerification(
+          actor(res),
+          body(tokenSchema, req.body).token,
+          requestId(res),
+        );
+        res.status(204).end();
+      },
+    );
+    router.post("/forgot", async (req, res) => {
+      if (!forgotIp.allow(ip(req))) return rateLimited(res);
+      const input = body(forgotSchema, req.body);
+      let key: string;
+      try {
+        key = normalizeEmail(input.email);
+      } catch {
+        key = "invalid";
+      }
+      if (forgotEmail.allow(key))
+        await recovery.forgot(input.email, requestId(res));
+      // Identico para desconocidos, deshabilitados, sin verificar y limitados por correo.
+      res.status(202).json({ status: "accepted" });
+    });
+    router.post("/reset", async (req, res) => {
+      if (!recoveryTokenIp.allow(ip(req)) || hashing >= 4)
+        return rateLimited(res);
+      const input = body(resetSchema, req.body);
+      hashing++;
+      try {
+        await recovery.reset(input.token, input.newPassword, requestId(res));
+        res.status(204).end();
+      } finally {
+        hashing--;
+      }
+    });
   }
   router.get("/me", authenticateRequest(auth), (_req, res) => {
     const identity = res.locals.auth as { user: Principal };

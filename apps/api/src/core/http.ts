@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import {
   AuthError,
   AccountError,
+  RecoveryError,
   UserAdminError,
   type UserAdminErrorCode,
 } from "@hacienda/application";
@@ -16,6 +17,8 @@ export type ErrorCode =
   | "INVALID_SESSION"
   | "INVALID_CHALLENGE"
   | "INVALID_PASSWORD_INPUT"
+  | "INVALID_ACCOUNT_TOKEN"
+  | "MAIL_NOT_CONFIRMED"
   | "INVALID_INPUT"
   | "FORBIDDEN"
   | "ORIGIN_NOT_ALLOWED"
@@ -66,6 +69,12 @@ export function createErrorHandler(logError: LogError): ErrorRequestHandler {
       res.status(400).json({ error: { code: error.code, requestId } });
       return;
     }
+    if (error instanceof RecoveryError) {
+      res
+        .status(error.code === "INVALID_ACCOUNT_TOKEN" ? 401 : 503)
+        .json({ error: { code: error.code, requestId } });
+      return;
+    }
     if (error instanceof UserAdminError) {
       const statuses: Record<UserAdminErrorCode, number> = {
         INVALID_INPUT: 400,
@@ -77,6 +86,7 @@ export function createErrorHandler(logError: LogError): ErrorRequestHandler {
         REVISION_CONFLICT: 409,
         INVALID_USER_STATE: 409,
         INVALID_INVITATION: 401,
+        MAIL_DISABLED: 503,
       };
       res
         .status(statuses[error.code])

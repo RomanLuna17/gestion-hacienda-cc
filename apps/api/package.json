@@ -11,21 +11,24 @@
     "bootstrap": "node --conditions=development --env-file-if-exists=../../.env --import tsx src/cli/bootstrap.ts",
     "auth:smoke": "node --env-file-if-exists=../../.env --import tsx src/cli/auth-smoke.ts",
     "users:smoke": "node --env-file-if-exists=../../.env --import tsx src/cli/users-smoke.ts",
-    "password:smoke": "node --env-file-if-exists=../../.env --import tsx src/cli/password-smoke.ts"
+    "password:smoke": "node --env-file-if-exists=../../.env --import tsx src/cli/password-smoke.ts",
+    "recovery:smoke": "node --env-file-if-exists=../../.env --import tsx src/cli/recovery-smoke.ts"
   },
   "dependencies": {
-    "express": "^5.1.0",
-    "helmet": "^8.1.0",
-    "zod": "^4.6.7",
-    "@hacienda/persistence-pg": "0.1.0",
-    "@hacienda/domain": "0.1.0",
     "@hacienda/application": "0.1.0",
+    "@hacienda/domain": "0.1.0",
+    "@hacienda/persistence-pg": "0.1.0",
     "@hacienda/security": "0.1.0",
     "@inquirer/input": "5.2.2",
-    "@inquirer/password": "5.3.2"
+    "@inquirer/password": "5.3.2",
+    "express": "^5.1.0",
+    "helmet": "^8.1.0",
+    "nodemailer": "11.4.1",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@types/express": "^5.0.0",
+    "@types/nodemailer": "8.0.2",
     "@types/supertest": "^6.0.0",
     "supertest": "^7.1.0"
   }

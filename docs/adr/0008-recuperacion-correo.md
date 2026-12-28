@@ -1,0 +1,24 @@
+# ADR 0008 — Correo verificado y recuperación de cuenta
+
+Estado: aceptado **solo desarrollo local** (03C2B). Referencias V1.2: identidad, activación y recuperación (p. 35), entorno de desarrollo con Mailpit, perfil de usuario. Continúa ADR 0006 y 0007.
+
+## Decisión
+
+- Correo canónico ASCII, normalizado e inmutable para runtime. `email_verified_at` comienza NULL para todas las cuentas heredadas, bootstrap e invitaciones manuales. No inferir propiedad por tener una dirección. Si en otro hito se permite cambiar email, deberá invalidarse prueba anterior, tokens y sesiones.
+- Invitación manual se conserva por compatibilidad en local. Invitación EMAIL explícita, código aleatorio de 256 bits, vigencia de 24h, digest SHA-256, un uso, reenvío revoca la anterior. No devolver token a quien invita por EMAIL. No pasar a manual una cuenta con historia de invitación EMAIL.
+- Una invitación EMAIL consumida marca verificado el correo de la cuenta en la misma transacción. Para cuentas activas heredadas/manuales, solicitar prueba con sesión propia y contraseña actual, recibir código y confirmar con sesión propia. El token queda ligado a usuario, propósito, email y revisión.
+- Recuperación: solo cuenta ACTIVE con correo verificado. Token opaco 256 bits, 20 minutos, hash en DB, un uso. Nueva solicitud válida revoca la anterior. No hay consulta pública de existencia. HTTP 202 uniforme para dirección desconocida, inválida de formato (string), inactiva, no verificada, mail deshabilitado o limitada por correo. No se espera SMTP en la respuesta pública. Esto no demuestra indistinguibilidad temporal por DB/red; antes de producción revisar cola durable, mitigación de timing y abuso.
+- Argon2 fuera de lock; consumo, hash, incremento de revisión, revocación de sesiones y auditoría atómicos. Reset no emite sesión automáticamente. Revisión/status invalida tokens pendientes al cambiar clave, permisos/rol, baja, reactivación o revocación administrativa. JWT, refresh y challenge anteriores no vuelven a ser válidos.
+- PostgreSQL 005: no modificar historial; runtime solo SELECT de email_verified_at, no UPDATE directo; funciones SECURITY DEFINER acotadas, search_path pg_catalog, sin EXECUTE público, bajo lock común por usuario. Runtime puede crear/revocar tokens (es identidad de servicio confiable, no frontera frente a un runtime comprometido). Consumo mediante funciones específicas. Auditoría sin secretos; solicitud pública actor NULL, entidad usuario; reset actor usuario según prueba del código.
+- AccountMailer es puerto independiente. Nodemailer en composición local, conexión fija 127.0.0.1:1026, sin TLS solo para captura local, sin credenciales ni relay, límite de 4 entregas simultáneas, timeouts y log sanitizado. Los códigos viajan solo hacia el capturador y nunca en respuesta de invitaciones EMAIL/forgot.
+- Correo de aviso luego de reset sin códigos, contraseñas ni hashes. SMTP fuera de transacciones, después de COMMIT. ACCEPTED significa aceptación SMTP, no entrega al buzón final. NOT_CONFIRMED no implica rollback: reenvío explícito con revisión actual. No reintentar ciegamente.
+- HTTP JSON estricto, sin Origin, límites por IP/usuario/email, gate compartido de Argon2. El límite por email de forgot es 3/15 min y se responde igual al superarlo. IP 20/min. Verificación solicita reautenticación 5/usuario/min compartidos con cambio de clave. Consumo de código 15/IP/min.
+- Mailpit local con puertos publicados solo loopback y perfil mail. Correo desactivado por defecto. `MAIL_MODE=mailpit` solo NODE_ENV=development y API loopback.
+
+## Límites explícitos / pendientes
+
+La verificación capturada por Mailpit es **solo una prueba de desarrollo**, no comprobación de un buzón real. No copiar base de desarrollo a producción. El aviso de reset y forgot se envían en segundo plano, mejor esfuerzo, sin cola durable: una caída o timeout puede perder envío, solicitar de nuevo tras límites. No se persiste el secreto en claro para reenviar. En 03C3/operación evaluar outbox cifrado, reintentos, reconciliación y expiración/retención de tokens, TLS, proveedor real, SPF/DKIM/DMARC, límites distribuidos y seguridad CSRF/cookies. No habilitar acceso productivo todavía.
+
+No se implementan recuperación sin email mediante procedimiento offline, transferencia de titular, MFA ni interfaz web en esta entrega. No se emiten enlaces a páginas que aún no existen: los códigos se copian desde el mensaje en el CLI local; la UI futura usará el mismo contrato. No se permite cambiar email en este hito. El aviso posterior al reset no se envía por el cambio autenticado de 03C2A (se puede sumar con el mismo puerto en una fase posterior).
+
+Pruebas SMTP por conexión real a receptor fixture de loopback; integración HTTP con puerto de correo inyectado y PostgreSQL real; prueba local operatoria con Mailpit en Docker. La aceptación SMTP fixture no equivale a haber probado la imagen Docker ni a entrega real.

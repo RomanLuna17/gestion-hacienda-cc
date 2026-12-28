@@ -1,6 +1,7 @@
 import {
   createPgPool,
   createAccountRepository,
+  createRecoveryRepository,
   createAuthRepository,
   createUserAdminRepository,
   createReadinessCheck,
@@ -12,6 +13,7 @@ import { randomBytes, randomUUID } from "node:crypto";
 import {
   createAuthService,
   createAccountService,
+  createRecoveryService,
   createUserAdminService,
 } from "@hacienda/application";
 import {
@@ -22,10 +24,15 @@ import {
 import { loadAuthConfig } from "./auth/config.js";
 import { createApp } from "./app.js";
 import { loadConfig } from "./core/config.js";
+import { loadMailMode, createMailpitMailer } from "./mail/mailpit.js";
 
 async function main() {
   const config = loadConfig();
   const authConfig = loadAuthConfig(config);
+  const mailer =
+    loadMailMode(config) === "mailpit"
+      ? createMailpitMailer((event) => console.error(JSON.stringify(event)))
+      : undefined;
   const passwords = createArgon2PasswordHasher();
   const dummyHash = await passwords.hash(randomBytes(32).toString("base64url"));
   // Solo credenciales de runtime. Las migraciones nunca se ejecutan al arrancar.
@@ -45,6 +52,7 @@ async function main() {
     newId: randomUUID,
   });
   const users = createUserAdminService({
+    ...(mailer ? { mailer } : {}),
     repository: createUserAdminRepository(pool),
     passwords,
     tokens: createTokenMaterial(),
@@ -53,6 +61,19 @@ async function main() {
   const app = createApp({
     auth,
     users,
+    recovery: createRecoveryService({
+      repository: createRecoveryRepository(pool),
+      passwords,
+      tokens: createTokenMaterial(),
+      ...(mailer ? { mailer } : {}),
+      onForgotFailure: (requestId) =>
+        console.error(
+          JSON.stringify({
+            event: "account_recovery_request_failed",
+            requestId,
+          }),
+        ),
+    }),
     accounts: createAccountService({
       repository: createAccountRepository(pool),
       passwords,
@@ -116,6 +137,7 @@ main().catch((error: unknown) => {
           ? error.message
           : error instanceof Error &&
               (error.message === "AUTH_NON_LOCAL_NOT_SUPPORTED" ||
+                error.message === "MAIL_MODE_INVALID" ||
                 error.message ===
                   "Configuración inválida: JWT_SECRET (64 dígitos hexadecimales)")
             ? error.message
