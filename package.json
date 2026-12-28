@@ -30,7 +30,8 @@
     "test:integration": "npm run build:persistence && node --env-file-if-exists=.env ./node_modules/vitest/vitest.mjs run --config vitest.integration.config.ts",
     "verify:db": "npm run verify && npm run test:integration",
     "build:shared": "npm run build --workspace @hacienda/domain && npm run build --workspace @hacienda/application && npm run build --workspace @hacienda/security && npm run build --workspace @hacienda/persistence-pg",
-    "db:bootstrap": "npm run build:shared && npm run bootstrap --workspace @hacienda/api"
+    "db:bootstrap": "npm run build:shared && npm run bootstrap --workspace @hacienda/api",
+    "auth:smoke": "npm run auth:smoke --workspace @hacienda/api"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

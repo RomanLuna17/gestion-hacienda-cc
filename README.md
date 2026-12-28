@@ -2,7 +2,7 @@
 
 Nuevo producto para una única consignataria, según especificación definitiva V1.2 (25/12/2026). Edición conectada prioritaria.
 
-**Estado: identidad base e inicialización de instalación (entrega 03A). No apta para producción.**
+**Estado: autenticación y sesiones (entrega 03B). No apta para producción.**
 
 ## Requisitos
 
@@ -12,11 +12,18 @@ Nuevo producto para una única consignataria, según especificación definitiva 
 
 ## Arranque local
 
-Si venís de entrega 01, guardá una copia de tu .env y completá las variables de la nueva plantilla. Si no cambiaste API_HOST/API_PORT/NODE_ENV, podés copiar:
+Si ya tenés el `.env` de 03A, **conservarlo**. No modificar las credenciales de PostgreSQL ni borrar el volumen. Si es una instalación local nueva, copiar `.env.example` a `.env` antes de generar un secreto.
+
+Generar una clave local aleatoria de 32 bytes si falta JWT_SECRET (no imprimirla ni versionarla):
 
 ```powershell
-if (Test-Path .env) { Copy-Item .env .env.etapa01.bak }
-Copy-Item .env.example .env
+if (-not (Test-Path .env)) { Copy-Item .env.example .env }
+if (-not (Select-String -Path .env -Pattern '^JWT_SECRET=[0-9a-fA-F]{64}$' -Quiet)) {
+    $secret = node -e "process.stdout.write(require('node:crypto').randomBytes(32).toString('hex'))"
+    $lines = Get-Content .env -Encoding UTF8 | Where-Object { $_ -notmatch '^JWT_SECRET=' }
+    [System.IO.File]::WriteAllLines((Join-Path (Get-Location).Path ".env"), [string[]](@($lines) + "JWT_SECRET=$secret"), [System.Text.UTF8Encoding]::new($false))
+    Remove-Variable secret, lines
+}
 npm ci
 docker compose up -d --wait postgres
 npm run db:migrate
@@ -25,7 +32,7 @@ npm run verify
 npm run dev:api
 ```
 
-Si habías configurado valores de API personalizados, copiá esos tres valores desde el backup al .env nuevo. No copies claves o URLs de V16. Las credenciales de ejemplo son exclusivamente locales y públicas; no sirven para una instalación real. No versionar .env o su backup.
+Solo credenciales de ejemplo de desarrollo, locales y públicas; no reutilizar en una instalación real. No copiar claves o URLs de V16. No versionar .env o respaldos. El secreto no tiene valor por defecto; conservarlo entre arranques. La API de esta etapa se limita a loopback y no admite NODE_ENV=production.
 
 En otra terminal:
 
@@ -34,9 +41,7 @@ Invoke-RestMethod http://127.0.0.1:3000/health
 Invoke-RestMethod http://127.0.0.1:3000/ready
 ```
 
-Esperado: health 200 status=ok; ready 200 status=ready. Si la base no responde o su historial difiere, ready devuelve 503 status=unavailable; health sigue siendo del proceso HTTP. No existe aún /api/v1 de negocio.
-
-La primera ejecución desde entrega 02 aplica 001_core.sql sin modificar 000_foundation.sql; la segunda muestra applied=[] y alreadyApplied=2. No se ejecutan migraciones automáticamente al arrancar la API.
+Esperado: health 200 status=ok; ready 200 status=ready. Si la base no responde o su historial difiere, ready devuelve 503 status=unavailable; también se rechazan las rutas auth con 503. La migración desde 03A aplica 002_auth_sessions.sql y la segunda muestra applied=[] y alreadyApplied=3. No se ejecutan migraciones automáticamente al arrancar la API.
 
 ## Inicializar empresa y titular (una sola vez)
 
@@ -48,7 +53,19 @@ npm run db:bootstrap
 
 El operador ingresa razón social, CUIT, nombre y email del titular y contraseña en una terminal interactiva. Usar datos ficticios en desarrollo. La contraseña se enmascara, se confirma y solo se guarda su hash Argon2id. No usar argumentos, variables de entorno ni archivos para pasarla. Se crean empresa, titular activo y auditoría en una transacción. Una segunda ejecución devuelve ALREADY_INITIALIZED y no vuelve a pedir datos. Si la instalación está inconsistente, detenerse e investigar; no borrar datos ni reintentar a ciegas. La CLI utiliza el rol migrator, reservado al operador de instalación y no a la API.
 
-La readiness HTTP valida el esquema, no significa que exista un titular ni que haya autenticación disponible. No hay login ni endpoints públicos de identidad todavía.
+La readiness HTTP valida el esquema; no significa que exista un titular. Si ya inicializaste en 03A, no repetir bootstrap.
+
+## Probar autenticación
+
+Con API levantada y cuenta FICTICIA ya creada, abrir otra terminal:
+
+```powershell
+npm run auth:smoke
+```
+
+Ingresar PRUEBA cuando se solicite confirmación, el email y la contraseña de prueba. Usa los endpoints HTTP de loopback, no imprime tokens y confirma la sustitución si ya existía otra sesión. Verifica 7 pasos: login, me, aviso de sesión activa, reemplazo, refresh, reuso y logout. Deja registros de auditoría de desarrollo. Esperar 60 segundos entre repeticiones para no activar el límite.
+
+Contrato: [API de autenticación 03B](docs/api/AUTH_03B.md). No es todavía un contrato de navegador: no se admiten Origin, cookies ni CORS. En la etapa web se construirá el adaptador de cookies/CSRF y TLS. No guardar tokens en localStorage ni archivos.
 
 ## Pruebas reales
 
@@ -84,15 +101,17 @@ Los roles se crean al inicializar un volumen nuevo, no se reconfiguran cambiando
 apps/api/
   src/
     core/              # Configuración HTTP, requestId, errores
+    auth/              # Rutas, middleware, rate limit
+    cli/               # Bootstrap y smoke interactivos
     app.ts             # Composición Express
     server.ts          # Pool runtime, configuración, inicio y cierre
   tests/
 packages/domain/         # Identidad y políticas puras
-packages/application/    # Puertos y caso de uso bootstrap
-packages/security/       # Adaptador Argon2id
+packages/application/    # Puertos y casos de uso de identidad/auth
+packages/security/       # Argon2id, JWT y tokens opacos
 packages/persistence-pg/
   src/                 # Pool, roles/config, tx, migraciones, readiness
-  migrations/postgres/ # 000_foundation.sql, 001_core.sql
+  migrations/postgres/ # 000, 001, 002_auth_sessions.sql
   tests/               # Unitarias y PG real
 infrastructure/postgres/init/01-roles.sql
 compose.yaml
@@ -111,6 +130,7 @@ Un lockfile raíz, workspaces npm. No instalar por separado dentro de los paquet
 | npm run dev:api | API en desarrollo, recarga automática |
 | npm run db:migrate | Aplicar migraciones pendientes como migrator |
 | npm run db:bootstrap | Inicializar una sola vez empresa y titular con entrada interactiva |
+| npm run auth:smoke | Verificar circuito de autenticación con cuenta ficticia |
 | npm run lint / format:check | Calidad de código |
 | npm run typecheck | Revisar tipos incluidos tests |
 | npm test | Suite rápida, sin DB |
@@ -124,7 +144,7 @@ CI ejecuta verificación y PG real en Node 22/24; revisa vulnerabilidades altas/
 
 ## Límites vigentes
 
-Existe el esquema de empresa, usuarios y permisos, y el bootstrap CLI. No hay login, invitaciones, sesiones, recuperación, administración de usuarios ni clientes o finanzas aún. Los schemas iniciales no son un modelo comercial y las fixtures no se migran a desarrollo. Money/Decimal, UoW específica de repositorios, idempotencia, locks globales de negocio, TLS, backups y procedimientos de liberación se incorporarán en sus respectivas entregas. El puerto de PostgreSQL se publica solo en loopback. No desplegar esta etapa en internet.
+Existen identidad base, bootstrap y autenticación local con sesiones. Faltan invitaciones, recuperación, cambios de contraseña, baja/reactivación y administración de usuarios, además de UI, clientes y finanzas. MFA, retención de sesiones, límites distribuidos y cookie/CSRF/TLS se incorporarán antes de habilitar un despliegue. Los schemas iniciales no son un modelo comercial y las fixtures no se migran a desarrollo. Money/Decimal, UoW específica de repositorios, idempotencia, locks globales de negocio, TLS, backups y procedimientos de liberación se incorporarán en sus respectivas entregas. El puerto de PostgreSQL se publica solo en loopback. No desplegar esta etapa en internet.
 
 ## Documentación
 
@@ -138,3 +158,6 @@ Existe el esquema de empresa, usuarios y permisos, y el bootstrap CLI. No hay lo
 
 - [ADR 0004: identidad e inicialización](docs/adr/0004-core-identidad.md)
 - [Entrega 03A](docs/entregas/CAMBIOS_03A.txt)
+
+- [ADR 0005: autenticación y sesiones](docs/adr/0005-autenticacion-sesiones.md)
+- [Entrega 03B](docs/entregas/CAMBIOS_03B.txt)

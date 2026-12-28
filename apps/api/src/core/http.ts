@@ -1,7 +1,22 @@
 import type { ErrorRequestHandler, RequestHandler } from "express";
 import { randomUUID } from "node:crypto";
+import { AuthError } from "@hacienda/application";
+import { PgTransactionError } from "@hacienda/persistence-pg";
+import { AuthHttpError } from "../auth/router.js";
 
-export type ErrorCode = "NOT_FOUND" | "INTERNAL_ERROR";
+export type ErrorCode =
+  | "NOT_FOUND"
+  | "INTERNAL_ERROR"
+  | "INVALID_CREDENTIALS"
+  | "INVALID_SESSION"
+  | "INVALID_CHALLENGE"
+  | "INVALID_INPUT"
+  | "FORBIDDEN"
+  | "ORIGIN_NOT_ALLOWED"
+  | "RATE_LIMITED"
+  | "UNSUPPORTED_MEDIA_TYPE"
+  | "PAYLOAD_TOO_LARGE"
+  | "SERVICE_UNAVAILABLE";
 
 export type HttpErrorBody = {
   error: { code: ErrorCode; requestId: string };
@@ -35,6 +50,38 @@ export function createErrorHandler(logError: LogError): ErrorRequestHandler {
       return;
     }
     const requestId = String(res.locals.requestId);
+    if (error instanceof AuthError) {
+      res.set("WWW-Authenticate", "Bearer");
+      res.status(401).json({ error: { code: error.code, requestId } });
+      return;
+    }
+    if (error instanceof AuthHttpError) {
+      res.status(error.status).json({ error: { code: error.code, requestId } });
+      return;
+    }
+    if (error instanceof PgTransactionError) {
+      logError({ event: "request_failed", requestId, code: "INTERNAL_ERROR" });
+      res
+        .status(503)
+        .json({ error: { code: "SERVICE_UNAVAILABLE", requestId } });
+      return;
+    }
+    if (typeof error === "object" && error !== null && "type" in error) {
+      const parseErrors: Record<string, { status: number; code: ErrorCode }> = {
+        "entity.parse.failed": { status: 400, code: "INVALID_INPUT" },
+        "entity.too.large": { status: 413, code: "PAYLOAD_TOO_LARGE" },
+        "encoding.unsupported": { status: 415, code: "UNSUPPORTED_MEDIA_TYPE" },
+        "charset.unsupported": { status: 415, code: "UNSUPPORTED_MEDIA_TYPE" },
+      };
+      const parsed =
+        typeof error.type === "string" ? parseErrors[error.type] : undefined;
+      if (parsed && Object.hasOwn(parseErrors, String(error.type))) {
+        res
+          .status(parsed.status)
+          .json({ error: { code: parsed.code, requestId } });
+        return;
+      }
+    }
     // No exponer el mensaje, stack, URL, body ni headers de la petición.
     logError({ event: "request_failed", requestId, code: "INTERNAL_ERROR" });
     const body: HttpErrorBody = {

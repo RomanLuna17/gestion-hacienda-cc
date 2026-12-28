@@ -290,7 +290,7 @@ describe("Bootstrap e identidad — exclusivamente hacienda_test", () => {
     expect(await counts()).toEqual({ company: "0", users: "1", audit: "0" });
   });
 
-  it("runtime no tiene acceso a hashes ni escritura ni bootstrap", async () => {
+  it("runtime autentica pero no modifica identidad ni puede ejecutar bootstrap", async () => {
     const data = write();
     await repo().initialize(data);
     const users = await runtime.query(
@@ -298,7 +298,7 @@ describe("Bootstrap e identidad — exclusivamente hacienda_test", () => {
     );
     expect(users.rows).toHaveLength(1);
     for (const sql of [
-      "SELECT password_hash FROM core.users",
+      "UPDATE core.users SET password_hash=NULL",
       "UPDATE core.users SET name='Otro'",
       "UPDATE core.empresa SET razon_social='Otra'",
       "SELECT * FROM ops.audit_events",

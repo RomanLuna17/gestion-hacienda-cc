@@ -1,0 +1,67 @@
+GESTIÓN HACIENDA — CUENTAS CORRIENTES
+ENTREGA 03B — Autenticación y sesiones
+Base: entrega 03A integrada en develop.
+Rama: feature/autenticacion
+Commit sugerido: feat(auth): implementar login y sesiones seguras
+
+1. Qué se hizo
+- Application: puerto AuthRepository, PasswordHasher, AccessTokenCodec,
+  TokenMaterial y casos de uso login, replace, refresh, authenticate, logout.
+- Security: JOSE HS256 (JWT 15 min, sid/sub/iss/aud/iat/exp), secretos
+  aleatorios de 256 bits con digest SHA-256, mantiene Argon2id de 03A.
+- Persistence: 002_auth_sessions.sql agrega sesiones, refresh y challenge,
+  índice parcial de sesión activa, grants acotados y auditoría.
+- API: rutas /api/v1/auth, validation DTO y middleware de autorización,
+  rate limit acotado, body limitado, errores seguros y gate de readiness.
+- Comando auth:smoke interactivo, solo loopback y cuenta ficticia, no
+  imprime ni guarda secretos. Provoca reemplazo y revocación deliberados.
+- Pruebas unitarias, HTTP y PostgreSQL real. Se mantiene historia 000/001.
+
+2. Por qué
+El JWT no basta para decidir acceso; se comprueba estado de sesión, usuario,
+revisión y permisos reales. El segundo login no revoca hasta que el usuario
+consuma challenge de un uso. Refresh rotativo, reuso de la familia vigente
+revoca toda esa familia en una transacción; no se reintenta automáticamente.
+Password dummy y rate limit reducen enumeración y abuso. Reusar los puertos
+en futuras aplicaciones permite reemplazar infraestructura sin cambiar reglas.
+
+3. Instalación
+Integrar PR 03A, actualizar develop, crear feature/autenticacion, copiar
+contenido de 03b-autenticacion/ a raíz. Mantener .env, generar JWT_SECRET
+de 32 bytes hex sin imprimirlo como indica README. NO reinicializar empresa.
+  npm ci
+  docker compose up -d --wait postgres
+  npm run db:migrate
+  npm run db:migrate
+Primera desde 03A aplica solo 002_auth_sessions.sql, segunda alreadyApplied=3.
+  docker compose --profile test up -d --wait postgres-test
+  npm run verify:db
+  npm audit --audit-level=high
+En terminal 1: npm run dev:api
+En terminal 2: npm run auth:smoke (PRUEBA, cuenta ficticia, contraseña privada).
+Esperado AUTH_SMOKE_OK. No compartir contraseña, JWT, refresh ni challenge.
+Repetir requiere esperar 60 s por rate limiting.
+
+4. Registro Git
+  git switch develop
+  git pull --ff-only origin develop
+  git switch -c feature/autenticacion
+Solo tras copiar cambios, verificar migraciones y todas las pruebas:
+  git status
+  git add .
+  git diff --cached --stat
+  git diff --cached --name-only
+  git diff --cached --check
+  git commit -m "feat(auth): implementar login y sesiones seguras"
+  git push -u origin feature/autenticacion
+  gh pr create --base develop --head feature/autenticacion --title "feat(auth): autenticacion y sesiones" --body "Entrega 03B. Login, JWT, refresh rotativo, reemplazo confirmado, revocacion y pruebas PostgreSQL."
+  gh pr checks feature/autenticacion --watch
+No fusionar sin revisar los resultados. No versionar .env, tokens ni claves.
+
+5. Decisiones y pendientes
+Sesión absoluta 7 días, challenge 2 min, limitadores por proceso y hasta 4
+hashes simultáneos. Solo API local Bearer, no navegador ni producción.
+Pendiente 03C: administración de usuarios, invitaciones, recuperación,
+cambio clave, baja/reactivación, revocación administrativa y transferencia.
+Faltan cookie/CSRF/TLS, MFA según alcance, coordinación refresh de pestañas,
+rate limiting distribuido/operación y retención. Ver ADR 0005 y contrato API.

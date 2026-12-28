@@ -1,6 +1,7 @@
 export {
   DatabaseConfigError,
   readConnectionString,
+  readIntegrationUrls,
   validateConnectionString,
 } from "./config.js";
 export { createPgPool, type PgPoolOptions } from "./pool.js";
@@ -20,3 +21,4 @@ export {
   type TransactionCode,
 } from "./transaction.js";
 export { createBootstrapRepository } from "./core/bootstrap-repository.js";
+export { createAuthRepository } from "./core/auth-repository.js";

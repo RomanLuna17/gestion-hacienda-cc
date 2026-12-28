@@ -10,3 +10,4 @@ export {
   type PasswordHasher,
   type BootstrapDependencies,
 } from "./identity/bootstrap.js";
+export * from "./auth/auth.js";
