@@ -14,8 +14,9 @@ El orden de ramas es una propuesta de implementación; cada entrega requiere apr
 | 03C2A | feature/seguridad-cuentas | Cambio de contraseña propia con reautenticación, revocación de credenciales y auditoría atómicas, titular protegido. |
 | 03C2B | feature/recuperacion-cuentas | Verificación de correo, recuperación de un uso, invitaciones correo y Mailpit local. |
 | 03C3A | feature/transferencia-titular | Transferencia bilateral explícita entre administradores activos, reautenticación, revocación atómica y auditoría. |
-| 03C3B / operación | ramas posteriores | Diseñar recuperación local/offline autorizada sin bypass, correo productivo y entrega confiable; MFA según plan. |
-| 04 | feature/base-web | React/Vite, UI accesible, contratos, cliente HTTP, rutas y login integrado. |
+| 03C3B | decisión ADR 0010 | Recuperación local/offline diferida a Electron + SQLite; protocolo de emergencia de edición conectada por aprobar antes de piloto. Sin bypass. |
+| 04A | feature/base-web | React/Vite, login y reemplazo, transporte web local, vista de sesión, logout y pruebas. |
+| 04B | feature/web-cuentas | Activación, recuperación, cambio de contraseña, administración de usuarios y navegación de Core. |
 | 05 | feature/core-clientes | Primer slice de negocio reutilizable de V16: terceros, CRUD, búsqueda, archivado, detalle y pruebas de permisos. Contrato independiente de negocios. |
 | 06 | feature/core-bancos | Cuentas bancarias e instrucciones, autorización y auditoría. |
 | 07 | feature/money-decimal | Contrato monetario exacto, monedas, escala, rangos y políticas explícitas. Pruebas M-01 a M-05 y M-07; los casos de negocio necesitan políticas aprobadas. Antes de cualquier documento con cálculos monetarios. |

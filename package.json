@@ -20,7 +20,7 @@
     "format:check": "prettier --check .",
     "test": "vitest run",
     "test:watch": "vitest",
-    "build": "npm run build:persistence && npm run build --workspace @hacienda/api",
+    "build": "npm run build:persistence && npm run build --workspace @hacienda/api && npm run build --workspace @hacienda/web",
     "verify": "npm run format:check && npm run lint && npm run typecheck && npm test && npm run build",
     "build:persistence": "npm run build:shared",
     "pretest": "npm run build:persistence",
@@ -35,7 +35,9 @@
     "users:smoke": "npm run users:smoke --workspace @hacienda/api",
     "password:smoke": "npm run password:smoke --workspace @hacienda/api",
     "recovery:smoke": "npm run recovery:smoke --workspace @hacienda/api",
-    "owner:smoke": "npm run build:shared && node --env-file-if-exists=.env ./node_modules/vitest/vitest.mjs run --config vitest.integration.config.ts apps/api/tests/ownership.integration.test.ts && node -e \"console.log('OWNER_SMOKE_OK')\""
+    "owner:smoke": "npm run build:shared && node --env-file-if-exists=.env ./node_modules/vitest/vitest.mjs run --config vitest.integration.config.ts apps/api/tests/ownership.integration.test.ts && node -e \"console.log('OWNER_SMOKE_OK')\"",
+    "dev:web": "npm run dev --workspace @hacienda/web",
+    "web:smoke": "npm run build:shared && node --env-file-if-exists=.env ./node_modules/vitest/vitest.mjs run --config vitest.integration.config.ts apps/api/tests/web.integration.test.ts && node -e \"console.log('WEB_SMOKE_OK')\""
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

@@ -20,6 +20,7 @@ export interface AppDependencies {
   readonly logError: LogError;
   readonly checkReadiness: () => Promise<boolean>;
   readonly auth?: AuthService;
+  readonly web?: boolean;
   readonly users?: UserAdminService;
   readonly accounts?: AccountService;
   readonly recovery?: RecoveryService;
@@ -65,6 +66,7 @@ export function createApp(dependencies: AppDependencies) {
       "/api/v1/auth",
       ensureReady,
       createAuthRouter(dependencies.auth, {
+        web: dependencies.web === true,
         ...(dependencies.users ? { users: dependencies.users } : {}),
         ...(dependencies.accounts ? { accounts: dependencies.accounts } : {}),
         ...(dependencies.ownership
@@ -77,7 +79,11 @@ export function createApp(dependencies: AppDependencies) {
       app.use(
         "/api/v1/users",
         ensureReady,
-        createUsersRouter(dependencies.auth, dependencies.users),
+        createUsersRouter(
+          dependencies.auth,
+          dependencies.users,
+          dependencies.web === true,
+        ),
       );
   }
   app.use(notFound);

@@ -24,6 +24,7 @@ import {
   createTokenMaterial,
 } from "@hacienda/security";
 import { loadAuthConfig } from "./auth/config.js";
+import { loadWebMode } from "./auth/web-transport.js";
 import { createApp } from "./app.js";
 import { loadConfig } from "./core/config.js";
 import { loadMailMode, createMailpitMailer } from "./mail/mailpit.js";
@@ -31,6 +32,7 @@ import { loadMailMode, createMailpitMailer } from "./mail/mailpit.js";
 async function main() {
   const config = loadConfig();
   const authConfig = loadAuthConfig(config);
+  const web = loadWebMode(config);
   const mailer =
     loadMailMode(config) === "mailpit"
       ? createMailpitMailer((event) => console.error(JSON.stringify(event)))
@@ -62,6 +64,7 @@ async function main() {
   });
   const app = createApp({
     auth,
+    web,
     users,
     recovery: createRecoveryService({
       repository: createRecoveryRepository(pool),
@@ -145,6 +148,7 @@ main().catch((error: unknown) => {
           : error instanceof Error &&
               (error.message === "AUTH_NON_LOCAL_NOT_SUPPORTED" ||
                 error.message === "MAIL_MODE_INVALID" ||
+                error.message === "WEB_SESSION_MODE_INVALID" ||
                 error.message ===
                   "Configuración inválida: JWT_SECRET (64 dígitos hexadecimales)")
             ? error.message
