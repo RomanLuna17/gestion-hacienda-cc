@@ -1,0 +1,67 @@
+GESTION HACIENDA CC - ENTREGA 04A
+Primera base web y acceso autenticado local.
+
+1. Cierre de alcance 03C3B
+V1.2 pp.35,40: recuperación por admin/código autorizado corresponde a
+edición alternativa Electron + SQLite. Se aplaza hasta implementar
+esa edición; no se agrega acceso privilegiado de emergencia.
+El procedimiento conectado requiere decisión operativa previa al piloto
+(ADR 0010). No se añade migración.
+
+2. Cambios 04A
+apps/web: React 19, Vite, TypeScript y Zod. Login real, confirmación de
+reemplazo, recuperación de sesión vía refresh en recarga, vista de usuario,
+comprobar sesión y logout; colores V1.2. UI de activación, recuperación,
+perfil y administración quedan para próximas entregas.
+API: transporte local por header y origen, refresh HttpOnly SameSite
+Strict, access JWT en memoria. Sin CORS. Cookie Secure exigida antes de
+futuro transporte HTTPS; HTTP loopback explícito y no productivo.
+Mismos servicios y rate limits; no se modifica persistencia.
+Pruebas cliente/config y HTTP + PostgreSQL real.
+
+3. Instalación
+Integrar 03C3A en develop, crear feature/base-web.
+Copiar contenido de 04a-base-web/ a raíz sin .git, .env ni volúmenes.
+  npm ci
+  docker compose up -d --wait postgres
+  npm run db:migrate
+Sin pendientes (7 aplicadas); no ejecutar bootstrap de nuevo.
+  docker compose --profile test up -d --wait postgres-test
+  npm run verify:db
+  npm audit --audit-level=high
+  npm run web:smoke
+Esperado WEB_SMOKE_OK; sólo hacienda_test, no servidor de desarrollo.
+
+4. Verificación visual local
+Terminal 1 (raíz repo; detener API anterior primero):
+  $env:WEB_SESSION_MODE = "local"
+  npm run dev:api
+Terminal 2 (raíz repo):
+  npm run dev:web
+Abrir http://127.0.0.1:5173 (no localhost, no LAN). Usar cuenta ficticia.
+Login, si aparece challenge confirmar sólo si se desea reemplazar sesión.
+Recargar (mantiene sesión), nueva pestaña (misma sesión),
+comprobar sesión, cerrar, recargar (no autenticado).
+No compartir contraseñas, cookies ni JWT. Si falla, compartir error
+visible y logs sanitizados, no datos. No borrar .env ni volúmenes.
+El modo web depende de variable de terminal API; desactivar al terminar.
+No sirve para despliegue: HTTP local, controles HTTPS/productivos pendientes.
+
+5. Git
+  git status
+  git add .
+  git diff --cached --stat
+  git diff --cached --check
+  git commit -m "feat(web): incorporar base React y autenticación web local"
+  git push -u origin feature/base-web
+  gh pr create --base develop --head feature/base-web --title "04A - Base web y autenticación" --body "React Vite, transporte local, cookies HttpOnly, sesión y pruebas; recuperación offline diferida por ADR."
+  gh pr checks feature/base-web --watch
+No fusionar hasta revisión. No modificar main.
+
+6. Evidencia de verificación en el entorno de desarrollo de la entrega
+157 pruebas rápidas, 106 de integración PostgreSQL 17 real (263 total),
+WEB_SMOKE_OK (6 pruebas ya contadas en integración) y npm audit sin
+vulnerabilidades reportadas. Build de API y web correcto.
+Prueba adicional con Vite real y API real contra hacienda_test:
+HTML, login, cookies, me, refresh y logout correctos por HTTP proxy.
+No se automatizó la interfaz de navegador: comprobarla en Windows.

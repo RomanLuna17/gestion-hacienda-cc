@@ -15,6 +15,13 @@ import {
 } from "@hacienda/application";
 import { normalizeEmail, type PermissionCode } from "@hacienda/domain";
 import { createRateLimiter } from "./rate-limit.js";
+import {
+  requestTransport,
+  readWebRefresh,
+  webSession,
+  clearWebRefresh,
+  browserUserMatches,
+} from "./web-transport.js";
 
 export class AuthHttpError extends Error {
   constructor(
@@ -56,7 +63,10 @@ function bearer(req: Request): string {
 // Middleware reutilizable; no extrae permisos de claims ni del body.
 export function authenticateRequest(auth: AuthService): RequestHandler {
   return async (req, res, next) => {
-    res.locals.auth = await auth.authenticate(bearer(req));
+    const identity = await auth.authenticate(bearer(req));
+    if (res.locals.web && !browserUserMatches(req, identity.user.id))
+      throw new AuthError("INVALID_SESSION");
+    res.locals.auth = identity;
     next();
   };
 }
@@ -74,6 +84,7 @@ export function createAuthRouter(
   auth: AuthService,
   options: {
     clock?: () => number;
+    web?: boolean;
     users?: UserAdminService;
     accounts?: AccountService;
     ownership?: OwnershipService;
@@ -97,11 +108,12 @@ export function createAuthRouter(
   };
   const ip = (req: Request) => req.ip ?? req.socket.remoteAddress ?? "unknown";
 
-  // Contrato 03B para clientes no navegador, sin cookies ni CORS. La UI
-  // tendrá un adaptador explícito de cookies/CSRF antes de habilitar Origin.
-  router.use((req, _res, next) => {
-    if (req.headers.origin !== undefined)
+  // Mismos casos de uso y limitadores para ambos transportes.
+  router.use((req, res, next) => {
+    const mode = requestTransport(req, options.web === true);
+    if (mode === "forbidden")
       throw new AuthHttpError(403, "ORIGIN_NOT_ALLOWED");
+    res.locals.web = mode === "web";
     next();
   });
   router.use((req, _res, next) => {
@@ -130,7 +142,12 @@ export function createAuthRouter(
           challengeToken: result.challengeToken,
           expiresAt: result.expiresAt,
         });
-      } else res.status(200).json(result.session);
+      } else
+        res
+          .status(200)
+          .json(
+            res.locals.web ? webSession(res, result.session) : result.session,
+          );
     } finally {
       hashing--;
     }
@@ -138,12 +155,20 @@ export function createAuthRouter(
   router.post("/replace-session", async (req, res) => {
     if (!tokenOps.allow(ip(req))) return rateLimited(res);
     const input = body(replaceSchema, req.body);
-    res.json(await auth.replace(input.challengeToken, requestId(res)));
+    const session = await auth.replace(input.challengeToken, requestId(res));
+    res.json(res.locals.web ? webSession(res, session) : session);
   });
   router.post("/refresh", async (req, res) => {
     if (!tokenOps.allow(ip(req))) return rateLimited(res);
-    const input = body(refreshSchema, req.body);
-    res.json(await auth.refresh(input.refreshToken, requestId(res)));
+    let refreshToken: string;
+    if (res.locals.web) {
+      body(z.object({}).strict(), req.body);
+      const cookie = readWebRefresh(req);
+      if (!cookie) throw new AuthError("INVALID_SESSION");
+      refreshToken = cookie;
+    } else refreshToken = body(refreshSchema, req.body).refreshToken;
+    const session = await auth.refresh(refreshToken, requestId(res));
+    res.json(res.locals.web ? webSession(res, session) : session);
   });
   if (options.users) {
     const users = options.users;
@@ -199,6 +224,7 @@ export function createAuthRouter(
             input,
             requestId(res),
           );
+          if (res.locals.web) clearWebRefresh(res);
           res.status(204).end();
         } finally {
           hashing--;
@@ -379,6 +405,7 @@ export function createAuthRouter(
             input.currentPassword,
             requestId(res),
           );
+          if (res.locals.web) clearWebRefresh(res);
           res.status(204).end();
         } finally {
           hashing--;
@@ -405,7 +432,14 @@ export function createAuthRouter(
   });
   router.post("/logout", async (req, res) => {
     body(z.object({}).strict(), req.body);
-    await auth.logout(bearer(req), requestId(res));
+    const token = bearer(req);
+    if (
+      res.locals.web &&
+      !browserUserMatches(req, (await auth.authenticate(token)).user.id)
+    )
+      throw new AuthError("INVALID_SESSION");
+    await auth.logout(token, requestId(res));
+    if (res.locals.web) clearWebRefresh(res);
     res.status(204).end();
   });
   return router;

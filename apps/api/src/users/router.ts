@@ -13,6 +13,7 @@ import {
   requirePermission,
 } from "../auth/router.js";
 import { createRateLimiter } from "../auth/rate-limit.js";
+import { requestTransport } from "../auth/web-transport.js";
 
 const role = z.enum(["ADMIN", "EMPLEADO"]);
 const permissions = z.array(z.string().min(1).max(80)).max(28);
@@ -66,12 +67,18 @@ function actor(res: Response): AdminActor {
 }
 const requestId = (res: Response) => String(res.locals.requestId);
 const id = (req: Request) => parse(idSchema, req.params.id);
-export function createUsersRouter(auth: AuthService, users: UserAdminService) {
+export function createUsersRouter(
+  auth: AuthService,
+  users: UserAdminService,
+  web = false,
+) {
   const router = express.Router();
   const actorLimit = createRateLimiter(60, 60_000, 4096);
-  router.use((req, _res, next) => {
-    if (req.headers.origin !== undefined)
+  router.use((req, res, next) => {
+    const transport = requestTransport(req, web);
+    if (transport === "forbidden")
       throw new AuthHttpError(403, "ORIGIN_NOT_ALLOWED");
+    res.locals.web = transport === "web";
     if (
       (req.method === "POST" || req.method === "PATCH") &&
       !req.is("application/json")

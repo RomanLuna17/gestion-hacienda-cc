@@ -2,7 +2,7 @@
 
 Nuevo producto para una única consignataria, según especificación definitiva V1.2 (25/12/2026). Edición conectada prioritaria.
 
-**Estado: transferencia de titularidad (entrega 03C3A). No apta para producción.**
+**Estado: primer acceso web local (entrega 04A). No apta para producción.**
 
 ## Requisitos
 
@@ -190,3 +190,9 @@ Ver [contrato API](docs/api/RECOVERY_03C2B.md) y [ADR 0008](docs/adr/0008-recupe
 ### Transferencia explícita de titular (03C3A)
 
 Titular solicita a otro ADMIN activo; el destinatario acepta con su propia contraseña. Vinculación a sesión original y revisiones, caducidad de 15 minutos, ambas sesiones revocadas y auditoría en una transacción. Ver [contrato API](docs/api/OWNERSHIP_03C3A.md) y [ADR 0009](docs/adr/0009-transferencia-titular.md). Ejecutar `npm run owner:smoke` únicamente contra el servicio de test `hacienda_test`; no modifica el titular de desarrollo.
+
+## Base web 04A — solo desarrollo local
+
+Con el PostgreSQL de desarrollo migrado e identidad ficticia inicializada, detener API anterior. En PowerShell, habilitar WEB_SESSION_MODE=local en terminal API y ejecutar npm run dev:api. En otra terminal desde raíz, npm run dev:web. Abrir http://127.0.0.1:5173, no localhost; API en 3000 y proxy local Vite. No publicar ni usar en LAN/producción. Ver [ADR 0010](docs/adr/0010-alcance-recuperacion-offline.md), [ADR 0011](docs/adr/0011-base-web-transporte.md), [contrato web](docs/api/WEB_04A.md) y [entrega](docs/entregas/CAMBIOS_04A.txt).
+
+El smoke npm run web:smoke solo usa hacienda_test. No es prueba visual: verificar login, recarga, pestaña y logout en navegador. Sin nuevas migraciones.

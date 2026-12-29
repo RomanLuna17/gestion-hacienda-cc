@@ -1,0 +1,13 @@
+# ADR 0011 — Primer acceso web local (04A)
+
+Estado: implementación de desarrollo, aceptación Windows/CI pendiente. Referencias V1.2 pp. 35–36, 39, 85–87. ADR 0005 y 0010.
+
+El monorepo suma apps/web (React 19, Vite, TypeScript, Zod) como adaptador de entrada. URL relativa y DTO validado; sin imports de persistencia ni secretos. Login, challenge, restauración mediante refresh, vista de usuario y logout. UI de activación/forgot/reset, perfil y administración quedan para 04B; backend existente sigue disponible.
+
+- API deshabilita navegador por defecto. Solo WEB_SESSION_MODE=local, NODE_ENV=development, API_HOST=127.0.0.1, API_PORT=3000 habilita el modo. Producción bloqueada. Vite escucha exclusivamente 127.0.0.1:5173, reenvía /api sin cambiar Origin. No exponer puertos ni cargar secretos en Vite.
+- Mismos endpoints, servicios y rate limits; X-Hacienda-Web: 1 y Origin exacto en mutaciones; Sec-Fetch-Site, si presente, solo same-origin. Sin CORS; header no simple y JSON estricto mitigan CSRF entre orígenes. GET sin Origin requiere marker. No aceptar cookie de Hacienda con contrato Bearer sin marker.
+- Access JWT en memoria por pestaña (Bearer), refresh opaco en cookie host-only HttpOnly, SameSite=Strict, Path=/api/v1/auth/refresh y vencimiento absoluto. JSON web omite refreshToken; CLI conserva contrato 03B. Cookie adicional HttpOnly de identidad de usuario a /api/v1 evita confusión entre pestañas; no autoriza, Bearer y DB siguen siendo autoridad. Secure=false SOLO para HTTP loopback; antes de piloto HTTPS, Secure, prefijos de cookies, proxy/origen exacto, CSP, controles productivos, MFA y revisión CSRF.
+- Refresh rotativo sin retry automático; Web Locks serializa login/replace/refresh/logout entre pestañas del mismo origen. Si cambia la cuenta del navegador, pestaña anterior no opera sobre nueva identidad en silencio. Recarga solicita refresh; sin almacenamiento local/sessionStorage. Logout confirma revocación y limpia cookies; 401 explícito permite único refresh, nunca repetir por pérdida de respuesta. Cambio de contraseña y aceptación de titular limpian cookies del actor.
+- Sin nuevo esquema PostgreSQL ni reimplementación de auth. Pruebas unitarias cliente/config y HTTP real de cookies, CSRF, rotación, logout, compatibilidad y límites. Aceptación Windows requiere navegador real; smoke automatizado monta Express con Supertest.
+
+Limitaciones: Vite solo desarrollo; no entrega estática productiva, ni Secure en loopback HTTP, ni configuraciones de LAN/producción. Un servicio malicioso en la misma máquina es parte de la amenaza de desarrollo; un puerto no es frontera de confianza. No se publican credenciales ni se registran tokens.
